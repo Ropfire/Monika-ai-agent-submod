@@ -433,7 +433,13 @@ class AgentLoop:
         msg_low = (user_message or "").lower()
         explicit_request = any(
             kw in msg_low
-            for kw in ("переоден", "надень", "сними", "причёск", "прическ", "одежд", "наряд", "платье", "свитер", "лент", "очки", "чокер")
+            for kw in (
+                "переоде", "одевай", "оден", "надень", "надевай", "сними", "снимай",
+                "причёск", "прическ", "волос", "хвост", "косич",
+                "одежд", "наряд", "гардероб", "образ", "костюм", "плать",
+                "свитер", "толстов", "кофт", "рубаш", "юбк", "лент", "очки", "чокер", "аксессуар",
+                "outfit", "clothes", "dress", "wear",
+            )
         )
         has_gift = bool(gift_event and gift_event.get("gifts"))
         cooldown_ready = bool(ctx.get("wardrobe_cooldown_ready", True))
@@ -449,12 +455,18 @@ class AgentLoop:
                     if gk in extra_unlocked and sid:
                         extra_unlocked[gk].add(sid)
 
-        return self.lorebook.validate_wardrobe_actions(
+        filtered = self.lorebook.validate_wardrobe_actions(
             actions=actions,
             wardrobe=wardrobe,
             allow_autonomous=allow_autonomous,
             extra_unlocked=extra_unlocked,
         )
+        if actions and len(filtered) < len(actions):
+            logger.info(
+                "Wardrobe actions filtered: raw=%s -> kept=%s (allow_autonomous=%s, cooldown_ready=%s, explicit=%s, has_gift=%s)",
+                actions, filtered, allow_autonomous, cooldown_ready, explicit_request, has_gift,
+            )
+        return filtered
 
     async def _record_gift_memories(
         self,

@@ -73,7 +73,7 @@ expression_parser = ExpressionParser()
 consolidator = MemoryConsolidator(memory_store)
 voice_service = VoiceService.from_config(config)
 vision_analyzer = VisionAnalyzer.from_config(config)
-mood_engine = MoodEngine()
+mood_engine = MoodEngine(state_path="backend/data/mood_state.json")
 
 # Подсистемы с фоновыми задачами / БД создаются в lifespan с актуальным memory_store
 perception_service = None

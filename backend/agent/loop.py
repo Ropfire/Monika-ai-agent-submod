@@ -389,28 +389,47 @@ class AgentLoop:
         context: Optional[Dict[str, Any]],
         user_message: str = "",
         time_of_day: str = "",
+        memory_prefs: Optional[List[str]] = None,
+        memory_taboos: Optional[List[str]] = None,
     ) -> str:
-        """Формирует World-Info блоки гардероба и подарков из context."""
-        if not context or not isinstance(context, dict):
-            return ""
+        """Формирует World-Info блоки гардероба, подарков и профиля близости из context."""
+        ctx = context if isinstance(context, dict) else {}
         parts: List[str] = []
-        wardrobe = context.get("wardrobe")
+        mood_hint = ""
+        if self.mood_engine is not None:
+            try:
+                ms = self.mood_engine.snapshot()
+                if ms.get("arousal", 0.0) >= 0.45 or ms.get("effective_libido", 0.0) >= 0.65:
+                    mood_hint = "intimate flirt romantic"
+            except Exception:
+                pass
+
+        wardrobe = ctx.get("wardrobe")
         if isinstance(wardrobe, dict) and wardrobe:
-            cooldown_ready = bool(context.get("wardrobe_cooldown_ready", True))
-            trigger = context.get("wardrobe_trigger")
-            weather = str(context.get("weather") or "")
+            cooldown_ready = bool(ctx.get("wardrobe_cooldown_ready", True))
+            trigger = ctx.get("wardrobe_trigger")
+            weather = str(ctx.get("weather") or "")
             w_block = self.lorebook.format_wardrobe_context(
                 wardrobe=wardrobe,
                 user_message=user_message,
                 weather=weather,
                 time_of_day=time_of_day,
+                mood=mood_hint,
                 cooldown_ready=cooldown_ready,
                 trigger=trigger,
             )
             if w_block:
                 parts.append(w_block)
 
-        gift_event = context.get("gift_event")
+        intimacy_block = self.lorebook.format_intimacy_context(
+            intimacy_profile=ctx.get("intimacy_profile"),
+            memory_prefs=memory_prefs,
+            memory_taboos=memory_taboos,
+        )
+        if intimacy_block:
+            parts.append(intimacy_block)
+
+        gift_event = ctx.get("gift_event")
         if isinstance(gift_event, dict) and gift_event.get("gifts"):
             g_block = self.lorebook.format_gift_context(gift_event)
             if g_block:
@@ -647,6 +666,8 @@ class AgentLoop:
         # Обновляем динамическое настроение Моники по сообщению, времени суток и телеметрии
         if self.mood_engine is not None:
             try:
+                if isinstance(context, dict) and isinstance(context.get("intimacy_profile"), dict):
+                    self.mood_engine.sync_from_intimacy_profile(context["intimacy_profile"])
                 self.mood_engine.update_from_interaction(
                     message,
                     affection=affection,
@@ -654,6 +675,20 @@ class AgentLoop:
                 )
             except Exception:
                 logger.warning("MoodEngine update failed")
+
+        # Подтягиваем сохранённые в памяти предпочтения и табу близости (если есть)
+        mem_intimacy_prefs: List[str] = []
+        mem_intimacy_taboos: List[str] = []
+        try:
+            if hasattr(self.store, "list_facts"):
+                for f in await self.store.list_facts(category="intimacy_pref", limit=10):
+                    if f.content:
+                        mem_intimacy_prefs.append(f.content)
+                for f in await self.store.list_facts(category="intimacy_taboo", limit=10):
+                    if f.content:
+                        mem_intimacy_taboos.append(f.content)
+        except Exception:
+            pass
 
         # 2. Формирование промпта
         use_tools = (
@@ -664,7 +699,12 @@ class AgentLoop:
         structured_dialogue = bool((context or {}).get("structured_dialogue", False))
         sprite_palette_block = self.parser.build_curated_palette_prompt() if structured_dialogue else ""
         system_context = await self._build_system_context(consume_welcome_back=True)
-        wg_context = self._build_wardrobe_and_gift_context(context, user_message=message)
+        wg_context = self._build_wardrobe_and_gift_context(
+            context,
+            user_message=message,
+            memory_prefs=mem_intimacy_prefs,
+            memory_taboos=mem_intimacy_taboos,
+        )
         if wg_context:
             system_context = (system_context + "\n\n" + wg_context).strip() if system_context else wg_context
         prompt_messages = format_monika_prompt(
@@ -696,6 +736,11 @@ class AgentLoop:
             if ta not in actions:
                 actions.append(ta)
         actions = self._filter_wardrobe_actions(actions, context, user_message=message)
+        if self.mood_engine is not None and any(a in ("sexting_done", "nsfw_climax") for a in actions):
+            try:
+                self.mood_engine.record_climax()
+            except Exception:
+                pass
 
         # 4.3. Запись фактов о подаренных вещах и Auto-Agenda будущих событий игрока
         await self._record_gift_memories(context, player_name)

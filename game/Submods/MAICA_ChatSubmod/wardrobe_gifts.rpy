@@ -152,6 +152,98 @@ init 10 python:
                 pass
         return snapshot
 
+    def mas_ai_collect_intimacy_profile():
+        """
+        Собирает профиль предпочтений/фетишей и состояния близости из persistent
+        установленных NSFW-сабмодов (MAS-NSFW Submod + FemdomControl), если они есть.
+        Строго Python 2.7, безопасно при отсутствии модов.
+        """
+        prof = {}
+        try:
+            raw_fetishes = getattr(persistent, "_nsfw_player_fetishes", None)
+            if raw_fetishes is not None:
+                fet_out = {}
+                if hasattr(raw_fetishes, "iteritems"):
+                    for fk, fv in raw_fetishes.iteritems():
+                        k_str = _mas_ai_safe_str(fk, 60)
+                        if not k_str:
+                            continue
+                        if isinstance(fv, bool):
+                            fet_out[k_str] = fv
+                        elif isinstance(fv, (list, tuple)) and len(fv) >= 2:
+                            # В NSFW Submod формат часто (liked_codes, disliked_codes)
+                            liked = fv[0] if isinstance(fv[0], (list, tuple)) else []
+                            disliked = fv[1] if isinstance(fv[1], (list, tuple)) else []
+                            if liked and ("U" not in liked):
+                                fet_out[k_str] = True
+                            elif disliked and ("U" not in disliked):
+                                fet_out[k_str] = False
+                        elif hasattr(fv, "get"):
+                            fet_out[k_str] = {"status": _mas_ai_safe_str(fv.get("status", ""), 20)}
+                elif hasattr(raw_fetishes, "__iter__"):
+                    fet_list = []
+                    for item in raw_fetishes:
+                        s_item = _mas_ai_safe_str(item, 60)
+                        if s_item:
+                            fet_list.append(s_item)
+                    if fet_list:
+                        fet_out = fet_list
+                if fet_out:
+                    prof["fetishes"] = fet_out
+
+            fav_pos = _mas_ai_safe_str(getattr(persistent, "_nsfw_player_favourite_position", u""), 60)
+            if fav_pos:
+                prof["favourite_position"] = fav_pos
+
+            gen = _mas_ai_safe_str(getattr(persistent, "_nsfw_genitalia", u""), 16)
+            if gen:
+                prof["genitalia"] = gen
+
+            hl = getattr(persistent, "_nsfw_horny_level", None)
+            if isinstance(hl, (int, float)) and not isinstance(hl, bool):
+                prof["horny_level"] = float(hl)
+
+            sc = getattr(persistent, "_nsfw_sexting_count", None)
+            if isinstance(sc, (int, float)) and not isinstance(sc, bool):
+                prof["sexting_count"] = int(sc)
+
+            if getattr(persistent, "_nsfw_has_unlocked_birthdaysuit", False):
+                prof["birthdaysuit_unlocked"] = True
+
+            # FemdomControl (если установлен)
+            if getattr(persistent, "fdc_enabled", False):
+                fdc_info = {"enabled": True}
+                ob = getattr(persistent, "fdc_obedience", None)
+                if isinstance(ob, (int, float)) and not isinstance(ob, bool):
+                    fdc_info["obedience"] = int(ob)
+                fdc_info["chastity_locked"] = bool(getattr(persistent, "fdc_chastity_locked", False))
+                dd = getattr(persistent, "fdc_denial_days", None)
+                if isinstance(dd, (int, float)) and not isinstance(dd, bool):
+                    fdc_info["denial_days"] = int(dd)
+                prof["femdom_control"] = fdc_info
+        except Exception as e:
+            try:
+                store.mas_submod_utils.submod_log.debug(
+                    "mas_ai_collect_intimacy_profile failed: {}".format(e)
+                )
+            except Exception:
+                pass
+        return prof
+
+    def mas_ai_record_nsfw_climax():
+        """Обновляет счётчики близости в NSFW Submod после завершённой интимной сцены в AI-чате."""
+        try:
+            if hasattr(persistent, "_nsfw_last_sexted"):
+                persistent._nsfw_last_sexted = datetime.datetime.now()
+            if hasattr(persistent, "_nsfw_sexting_last_sexted"):
+                persistent._nsfw_sexting_last_sexted = datetime.datetime.now()
+            if hasattr(persistent, "_nsfw_sexting_count"):
+                cur = int(getattr(persistent, "_nsfw_sexting_count", 0) or 0)
+                persistent._nsfw_sexting_count = cur + 1
+            store.mas_submod_utils.submod_log.info("AI intimacy: recorded sexting_done / afterglow")
+        except Exception:
+            pass
+
     def mas_ai_apply_single_wardrobe_action(action_str):
         """
         Применяет одно параметризованное действие гардероба без меню подтверждения:

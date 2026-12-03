@@ -935,6 +935,11 @@ init -2 python:
                 ctx["wardrobe"] = _w_snap_fn()
                 ctx["wardrobe_cooldown_ready"] = bool(getattr(store, "mas_ai_wardrobe_cooldown_ready", lambda: True)())
                 ctx["autonomous_wardrobe"] = bool(getattr(persistent, "_mas_ai_autonomous_wardrobe", True))
+                _ip_fn = getattr(store, "mas_ai_collect_intimacy_profile", None)
+                if _ip_fn is not None:
+                    _ip = _ip_fn()
+                    if _ip:
+                        ctx["intimacy_profile"] = _ip
             except Exception:
                 pass
         _daily_w_fn = getattr(store, "mas_ai_check_daily_wardrobe_trigger", None)
@@ -1150,6 +1155,11 @@ init -2 python:
                 ctx["wardrobe"] = _w_snap_fn()
                 ctx["wardrobe_cooldown_ready"] = bool(getattr(store, "mas_ai_wardrobe_cooldown_ready", lambda: True)())
                 ctx["autonomous_wardrobe"] = bool(getattr(persistent, "_mas_ai_autonomous_wardrobe", True))
+                _ip_fn = getattr(store, "mas_ai_collect_intimacy_profile", None)
+                if _ip_fn is not None:
+                    _ip = _ip_fn()
+                    if _ip:
+                        ctx["intimacy_profile"] = _ip
             except Exception:
                 pass
         _daily_w_fn = getattr(store, "mas_ai_check_daily_wardrobe_trigger", None)
@@ -1941,6 +1951,11 @@ label mas_ai_run_actions(actions):
             $ renpy.call("mas_ai_do_weather", _mas_ai_action.split(":", 1)[1])
         elif _mas_ai_action.startswith("music:"):
             $ renpy.call("mas_ai_do_music", _mas_ai_action.split(":", 1)[1])
+        elif _mas_ai_action in ("sexting_done", "nsfw_climax"):
+            python:
+                _climax_fn = getattr(store, "mas_ai_record_nsfw_climax", None)
+                if _climax_fn is not None:
+                    _climax_fn()
     return
 
 

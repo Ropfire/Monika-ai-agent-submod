@@ -197,6 +197,54 @@
       "description": "Нежная сладкая помадка к чаю или кофе.",
       "tags": ["sweet", "cozy"],
       "keywords": ["помадк", "fudge", "сладк"]
+    },
+    {
+      "id": "plain_underwear_black",
+      "kind": "clothes",
+      "name_ru": "Чёрное нижнее бельё",
+      "description": "Смелое и элегантное чёрное бельё — для интимных вечеров, флирта и особого настроя.",
+      "tags": ["intimate", "evening", "night", "flirt", "romantic"],
+      "keywords": ["бельё", "белье", "чёрн", "черн", "разден", "горяч", "секс", "флирт", "underwear"]
+    },
+    {
+      "id": "plain_underwear_pink",
+      "kind": "clothes",
+      "name_ru": "Нежно-розовое нижнее бельё",
+      "description": "Милое и кокетливое розовое бельё — игривый и соблазнительный образ.",
+      "tags": ["intimate", "flirt", "playful", "evening", "romantic"],
+      "keywords": ["бельё", "белье", "розов", "разден", "горяч", "секс", "флирт", "underwear"]
+    },
+    {
+      "id": "plain_underwear_white",
+      "kind": "clothes",
+      "name_ru": "Белое нижнее бельё",
+      "description": "Нежное белое бельё — тонкий контраст застенчивости и откровенности.",
+      "tags": ["intimate", "flirt", "romantic", "evening"],
+      "keywords": ["бельё", "белье", "бел", "разден", "горяч", "секс", "флирт", "underwear"]
+    },
+    {
+      "id": "birthdaysuit",
+      "kind": "clothes",
+      "name_ru": "Полностью без одежды",
+      "description": "Максимально откровенный образ без одежды — только для самых страстных и доверительных моментов наедине.",
+      "tags": ["intimate", "flirt", "night"],
+      "keywords": ["голая", "голой", "разден", "без одежд", "birthdaysuit", "обнаж", "секс"]
+    },
+    {
+      "id": "lingerie",
+      "kind": "clothes",
+      "name_ru": "Кружевное бельё",
+      "description": "Изысканное кружевное бельё — соблазнительный вечерний образ, когда хочется подразнить игрока.",
+      "tags": ["intimate", "evening", "night", "flirt", "romantic"],
+      "keywords": ["кружев", "бельё", "белье", "lingerie", "горяч", "флирт", "секс"]
+    },
+    {
+      "id": "bikini",
+      "kind": "clothes",
+      "name_ru": "Бикини / купальник",
+      "description": "Откровенный и игривый купальник или косплей-бикини — отлично подходит для кокетливого флирта.",
+      "tags": ["intimate", "playful", "flirt"],
+      "keywords": ["бикини", "купальн", "bikini", "косплей", "горяч"]
     }
   ]
 }

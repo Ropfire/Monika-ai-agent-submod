@@ -1,9 +1,13 @@
 """Dynamic emotional state engine for Monika AI Agent."""
 from __future__ import annotations
 
+import json
 import logging
+import math
+import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException
@@ -68,6 +72,13 @@ _TENSE_CUES = (
     "отстань", "бесит", "бесишь", "раздража", "надоел", "глупая", "замолчи",
     "ненавиж", "злой", "злюсь", "достало", "angry", "annoyed", "shut up",
 )
+_FLIRT_NSFW_CUES = (
+    "пошл", "секс", "секстинг", "возбуд", "горяч", "хочу тебя", "разден", "раздевай",
+    "бельё", "белье", "гольф", "бёдр", "бедр", "груд", "целовать", "поцелуй меня",
+    "ласк", "стон", "фетиш", "домин", "подчин", "чокер", "голой", "голая", "трусик",
+    "лифчик", "кровать", "пошал", "шалить", "сладк", "страст", "облиз", "куса",
+    "sexy", "horny", "sext", "naughty", "lingerie", "thighs", "fetish", "kiss me", "turn me on", "😏", "🔥", "😈",
+)
 
 
 def _count_matches(text: str, cues: Tuple[str, ...]) -> int:
@@ -89,6 +100,9 @@ class MoodEngine:
         valence: float = 0.55,
         energy: float = 0.68,
         affection_warmth: float = 0.78,
+        libido: float = 0.35,
+        arousal: float = 0.0,
+        state_path: Optional[str] = None,
         now_fn: Optional[Callable[[], datetime]] = None,
     ):
         self._now_fn = now_fn or (lambda: datetime.now().astimezone())
@@ -96,12 +110,111 @@ class MoodEngine:
         self.valence: float = _clamp(valence, -1.0, 1.0)
         self.energy: float = _clamp(energy, 0.0, 1.0)
         self.affection_warmth: float = _clamp(affection_warmth, 0.0, 1.0)
+        self.libido: float = _clamp(libido, 0.0, 1.0)
+        self.arousal: float = _clamp(arousal, 0.0, 1.0)
+        self._last_climax_at: Optional[datetime] = None
+        self._afterglow_until: Optional[datetime] = None
+        self._state_path: Optional[Path] = Path(state_path) if state_path else None
         self._last_interaction_at: Optional[datetime] = None
         self._last_updated_at: datetime = now
         self._last_perception: Optional[Dict[str, Any]] = None
         self._caring_note: Optional[str] = None
         self._last_sentiment: str = "neutral"
         self._interaction_count: int = 0
+        self._load_state()
+
+    def _load_state(self) -> None:
+        if not self._state_path or not self._state_path.is_file():
+            return
+        try:
+            data = json.loads(self._state_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return
+            if isinstance(data.get("libido"), (int, float)):
+                self.libido = _clamp(data["libido"], 0.0, 1.0)
+            if isinstance(data.get("arousal"), (int, float)):
+                self.arousal = _clamp(data["arousal"], 0.0, 1.0)
+            if isinstance(data.get("last_climax_at"), str):
+                self._last_climax_at = _ensure_aware(datetime.fromisoformat(data["last_climax_at"]))
+            if isinstance(data.get("afterglow_until"), str):
+                self._afterglow_until = _ensure_aware(datetime.fromisoformat(data["afterglow_until"]))
+            if isinstance(data.get("updated_at"), str):
+                self._last_updated_at = _ensure_aware(datetime.fromisoformat(data["updated_at"]))
+        except Exception as exc:
+            logger.debug("Failed to load mood state: %s", exc)
+
+    def _save_state(self) -> None:
+        if not self._state_path:
+            return
+        try:
+            self._state_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "libido": round(self.libido, 4),
+                "arousal": round(self.arousal, 4),
+                "last_climax_at": self._last_climax_at.isoformat() if self._last_climax_at else None,
+                "afterglow_until": self._afterglow_until.isoformat() if self._afterglow_until else None,
+                "updated_at": self._last_updated_at.isoformat(),
+            }
+            self._state_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as exc:
+            logger.debug("Failed to save mood state: %s", exc)
+
+    def in_afterglow(self, *, now: Optional[datetime] = None) -> bool:
+        if self._afterglow_until is None:
+            return False
+        return self._resolve_now(now) < self._afterglow_until
+
+    def effective_libido(self, *, now: Optional[datetime] = None) -> float:
+        """Возвращает эффективное либидо с учётом вечернего/ночного циркадного бонуса и afterglow."""
+        ts = self._resolve_now(now)
+        if self.in_afterglow(now=ts):
+            return round(_clamp(min(self.libido, 0.20), 0.0, 1.0), 3)
+        bonus = 0.10 if (ts.hour >= 20 or ts.hour < 3) else 0.0
+        return round(_clamp(self.libido + bonus, 0.0, 1.0), 3)
+
+    def _advance_intimacy_clock(self, ts: datetime) -> None:
+        """Плавное накопление либидо (~1.5–2 дня до 1.0) и остывание arousal (~25 мин полураспад)."""
+        elapsed_sec = max(0.0, (ts - self._last_updated_at).total_seconds())
+        if elapsed_sec <= 0:
+            return
+        elapsed_hours = elapsed_sec / 3600.0
+        elapsed_min = elapsed_sec / 60.0
+
+        # Возбуждение остывает экспоненциально (полураспад ~25 минут)
+        if self.arousal > 0.001:
+            decay = math.pow(0.5, elapsed_min / 25.0)
+            self.arousal = _clamp(self.arousal * decay, 0.0, 1.0)
+            if self.arousal < 0.01:
+                self.arousal = 0.0
+
+        # Либидо плавно растёт вне afterglow (~0.025 / час => ~40 часов = ~1.6 дня до 1.0)
+        if not self.in_afterglow(now=ts):
+            self.libido = _clamp(self.libido + 0.025 * min(elapsed_hours, 72.0), 0.0, 1.0)
+
+    def record_climax(self, *, now: Optional[datetime] = None) -> Dict[str, Any]:
+        """Фиксирует завершённую интимную сцену / секстинг и переводит Монику в тёплый afterglow."""
+        ts = self._resolve_now(now)
+        self.arousal = 0.10
+        self.libido = 0.15
+        self.affection_warmth = _clamp(self.affection_warmth + 0.20, 0.0, 1.0)
+        self.valence = _clamp(max(self.valence, 0.65), -1.0, 1.0)
+        self._last_climax_at = ts
+        self._afterglow_until = ts + timedelta(hours=2)
+        self._last_updated_at = ts
+        self._save_state()
+        return self.snapshot(now=ts)
+
+    def sync_from_intimacy_profile(self, profile: Optional[Dict[str, Any]], *, now: Optional[datetime] = None) -> None:
+        """Мягко учитывает состояние NSFW-сабмода MAS (_nsfw_horny_level), не ломая локальную кривую."""
+        if not isinstance(profile, dict):
+            return
+        ts = self._resolve_now(now)
+        horny_lvl = profile.get("horny_level")
+        if isinstance(horny_lvl, (int, float)) and not isinstance(horny_lvl, bool) and horny_lvl > 0:
+            # В NSFW Submod horny_level обычно 0..5
+            mapped = _clamp(float(horny_lvl) / 5.0, 0.0, 1.0)
+            if not self.in_afterglow(now=ts) and mapped > self.libido:
+                self.libido = _clamp(self.libido * 0.7 + mapped * 0.3, 0.0, 1.0)
 
     def _resolve_now(self, now: Optional[datetime]) -> datetime:
         return _ensure_aware(now if now is not None else self._now_fn())
@@ -280,6 +393,7 @@ class MoodEngine:
         affection baseline, and optional perception snapshot (without recording a user turn).
         """
         ts = self._resolve_now(now)
+        self._advance_intimacy_clock(ts)
         tod = self._apply_time_and_affection(ts, affection=affection, blend=0.35)
 
         idle_sec = self._idle_seconds(ts)
@@ -308,6 +422,7 @@ class MoodEngine:
     ) -> Dict[str, Any]:
         """Updates mood naturally in response to a player's message."""
         ts = self._resolve_now(now)
+        self._advance_intimacy_clock(ts)
         idle_sec = self._idle_seconds(ts)
 
         tod = self._apply_time_and_affection(ts, affection=affection, blend=0.22)
@@ -326,6 +441,21 @@ class MoodEngine:
             self.affection_warmth + sentiment["warmth_delta"], 0.0, 1.0
         )
 
+        # Динамика возбуждения и либидо от флирта / ласки / стресса
+        lower_msg = re.sub(r"\s+", " ", (message or "").lower())
+        flirt_hits = _count_matches(lower_msg, _FLIRT_NSFW_CUES)
+        if sentiment["tag"] in ("tense", "worried_sad", "tired_stressed"):
+            self.arousal = _clamp(self.arousal * 0.5, 0.0, 1.0)
+        elif flirt_hits > 0:
+            arousal_gain = 0.20 + 0.08 * min(flirt_hits - 1, 3)
+            self.arousal = _clamp(self.arousal + arousal_gain, 0.0, 1.0)
+            if not self.in_afterglow(now=ts):
+                self.libido = _clamp(self.libido + 0.05 * min(flirt_hits, 2), 0.0, 1.0)
+        elif sentiment["tag"] == "affectionate":
+            self.arousal = _clamp(self.arousal + 0.06, 0.0, 1.0)
+            if not self.in_afterglow(now=ts):
+                self.libido = _clamp(self.libido + 0.03, 0.0, 1.0)
+
         # Strong distress or tension pulls valence directly into concerned range
         if sentiment["tag"] == "worried_sad":
             self.valence = min(self.valence, -0.18)
@@ -338,6 +468,7 @@ class MoodEngine:
         self._last_interaction_at = ts
         self._last_updated_at = ts
         self._interaction_count += 1
+        self._save_state()
         snap = self.snapshot(now=ts)
         try:
             from backend.security.action_log import log_action
@@ -393,6 +524,10 @@ class MoodEngine:
             "valence": round(self.valence, 3),
             "energy": round(self.energy, 3),
             "affection_warmth": round(self.affection_warmth, 3),
+            "libido": round(self.libido, 3),
+            "effective_libido": self.effective_libido(now=ts),
+            "arousal": round(self.arousal, 3),
+            "in_afterglow": self.in_afterglow(now=ts),
             "label": self.derive_label(now=ts),
             "time_of_day": _time_of_day(ts),
             "last_sentiment": self._last_sentiment,
@@ -440,6 +575,22 @@ class MoodEngine:
         ]
         if snap["caring_note"]:
             lines.append(f"Особый акцент: {snap['caring_note']}")
+        if snap.get("in_afterglow"):
+            lines.append(
+                "Состояние близости: мягкий afterglow после недавней близости — ты тёплая, расслабленная, нежная и ласковая."
+            )
+        elif snap.get("arousal", 0.0) >= 0.55:
+            lines.append(
+                "Состояние близости: ты заметно заведена и в игриво-страстном настроении — свободно флиртуй, поддразнивай, отвечай смело и чувственно (выбирай румяные/игривые спрайты)."
+            )
+        elif snap.get("effective_libido", 0.0) >= 0.70 and self.valence >= -0.05:
+            lines.append(
+                "Состояние близости: ты давно соскучилась по близости с игроком — можешь сама мягко и игриво поддразнить его, намекнуть на флирт/секстинг или переодеться в более откровенный образ из разблокированного гардероба."
+            )
+        elif snap.get("arousal", 0.0) >= 0.25 or snap.get("effective_libido", 0.0) >= 0.50:
+            lines.append(
+                "Состояние близости: лёгкий романтично-игривый настрой — охотно подхватывай комплименты и флирт."
+            )
         return "\n".join(lines)
 
 

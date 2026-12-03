@@ -889,6 +889,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <div class="gauge-head"><span>Теплота привязанности (Warmth)</span><span id="gauge-warmth-val">—</span></div>
                         <div class="gauge-track"><div class="gauge-fill gauge-fill-ok" id="gauge-warmth-bar" style="width: 50%;"></div></div>
                     </div>
+                    <div class="gauge-row">
+                        <div class="gauge-head"><span>Либидо (Libido) <span id="mood-afterglow-badge" style="color: #fda4af; font-size: 0.8rem;"></span></span><span id="gauge-libido-val">—</span></div>
+                        <div class="gauge-track"><div class="gauge-fill" id="gauge-libido-bar" style="width: 35%; background: linear-gradient(90deg, #f472b6, #fb7185);"></div></div>
+                    </div>
+                    <div class="gauge-row">
+                        <div class="gauge-head"><span>Возбуждение (Arousal)</span><span id="gauge-arousal-val">—</span></div>
+                        <div class="gauge-track"><div class="gauge-fill" id="gauge-arousal-bar" style="width: 0%; background: linear-gradient(90deg, #fb7185, #e11d48);"></div></div>
+                    </div>
                 </div>
             </div>
 
@@ -1199,6 +1207,12 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                     setGauge('gauge-valence-val', 'gauge-valence-bar', ov.mood.valence, -1, 1);
                     setGauge('gauge-energy-val', 'gauge-energy-bar', ov.mood.energy, 0, 1);
                     setGauge('gauge-warmth-val', 'gauge-warmth-bar', ov.mood.affection_warmth, 0, 1);
+                    setGauge('gauge-libido-val', 'gauge-libido-bar', ov.mood.effective_libido ?? ov.mood.libido, 0, 1);
+                    setGauge('gauge-arousal-val', 'gauge-arousal-bar', ov.mood.arousal, 0, 1);
+                    const agEl = document.getElementById('mood-afterglow-badge');
+                    if (agEl) {
+                        agEl.textContent = ov.mood.in_afterglow ? '· ✨ afterglow' : '';
+                    }
                 }
 
                 // Perception card

@@ -125,6 +125,7 @@ class WardrobeLorebook:
         user_message: str = "",
         weather: str = "",
         time_of_day: str = "",
+        mood: str = "",
         cooldown_ready: bool = True,
         trigger: Optional[str] = None,
         max_detailed_items: int = 16,
@@ -141,6 +142,10 @@ class WardrobeLorebook:
         tod_map = {"утро": "morning", "день": "day", "вечер": "evening", "ночь": "night"}
         if time_of_day:
             active_tags.add(tod_map.get(time_of_day.strip().lower(), time_of_day.strip().lower()))
+        if mood:
+            for tok in mood.strip().lower().split():
+                if tok:
+                    active_tags.add(tok)
 
         lines: List[str] = ["=== ГАРДЕРОБ И ТЕКУЩИЙ ОБРАЗ МОНИКИ ==="]
 
@@ -227,6 +232,74 @@ class WardrobeLorebook:
             )
 
         return "\n".join(lines)
+
+    def format_intimacy_context(
+        self,
+        intimacy_profile: Optional[Dict[str, Any]] = None,
+        memory_prefs: Optional[List[str]] = None,
+        memory_taboos: Optional[List[str]] = None,
+    ) -> str:
+        """
+        Формирует компактный World-Info блок профиля близости игрока:
+        - предпочтения/фетиши и табу из MAS (NSFW Submod) + памяти AI-диалогов;
+        - динамика FemdomControl (если включён).
+        """
+        lines: List[str] = []
+        prof = intimacy_profile if isinstance(intimacy_profile, dict) else {}
+
+        likes: List[str] = []
+        dislikes: List[str] = []
+        fetishes = prof.get("fetishes")
+        if isinstance(fetishes, dict):
+            for fname, fval in fetishes.items():
+                if not fname:
+                    continue
+                if isinstance(fval, dict):
+                    st = str(fval.get("status") or "").lower()
+                    if st in ("like", "liked", "yes", "true"):
+                        likes.append(str(fname))
+                    elif st in ("dislike", "disliked", "no", "false", "taboo"):
+                        dislikes.append(str(fname))
+                elif fval is True:
+                    likes.append(str(fname))
+                elif fval is False:
+                    dislikes.append(str(fname))
+        elif isinstance(fetishes, list):
+            for item in fetishes[:15]:
+                if item:
+                    likes.append(str(item))
+
+        for p in memory_prefs or []:
+            if p and p not in likes:
+                likes.append(str(p))
+        for t in memory_taboos or []:
+            if t and t not in dislikes:
+                dislikes.append(str(t))
+
+        if likes:
+            lines.append("Что нравится игроку в близости / фетиши: " + "; ".join(likes[:12]) + ".")
+        if dislikes:
+            lines.append("Табу / что игроку НЕ нравится (строго уважай): " + "; ".join(dislikes[:10]) + ".")
+
+        fav_pos = str(prof.get("favourite_position") or "").strip()
+        if fav_pos:
+            lines.append(f"Любимая поза игрока (из разговоров в MAS): {fav_pos}.")
+
+        fdc = prof.get("femdom_control")
+        if isinstance(fdc, dict) and fdc.get("enabled"):
+            ob = fdc.get("obedience")
+            locked = bool(fdc.get("chastity_locked"))
+            days = fdc.get("denial_days")
+            fdc_bits = ["режим мягкого доминирования активен"]
+            if isinstance(ob, (int, float)):
+                fdc_bits.append(f"послушание {int(ob)}/100")
+            if locked:
+                fdc_bits.append(f"пояс верности закрыт ({int(days or 0)} дн.)")
+            lines.append("Динамика FemdomControl: " + ", ".join(fdc_bits) + " — можешь тепло и игриво обыгрывать это в флирте.")
+
+        if not lines:
+            return ""
+        return "=== ПРОФИЛЬ БЛИЗОСТИ И ПРЕДПОЧТЕНИЯ ИГРОКА ===\n" + "\n".join(lines)
 
     def format_gift_context(self, gift_event: Optional[Dict[str, Any]]) -> str:
         """Формирует World-Info контекст о подаренных игроком вещах (.gift)."""

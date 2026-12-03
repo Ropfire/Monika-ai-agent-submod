@@ -47,20 +47,22 @@ def build_static_persona_prompt(card: Optional[Dict[str, Any]] = None) -> str:
         parts.append("\n=== ГОЛОС И СТИЛЬ РЕЧИ ===\n" + str(c["voice_and_style"]).strip())
     if c.get("worldview"):
         parts.append("\n=== ВЗГЛЯДЫ ===\n" + str(c["worldview"]).strip())
+    if c.get("intimacy_and_flirt"):
+        parts.append("\n=== БЛИЗОСТЬ, ФЛИРТ И ГРАНИЦЫ ===\n" + str(c["intimacy_and_flirt"]).strip())
     if c.get("anti_slop"):
         parts.append("\n=== ANTI-SLOP ===\n" + str(c["anti_slop"]).strip())
 
     examples = c.get("few_shot_examples") or []
     if isinstance(examples, list) and examples:
         ex_lines = ["\n=== ПРИМЕРЫ ТВОЕГО НАСТОЯЩЕГО ГОЛОСА (MAS) ==="]
-        for ex in examples[:8]:
+        for ex in examples[:10]:
             if isinstance(ex, dict) and ex.get("user") and ex.get("monika"):
                 ex_lines.append(f"Игрок: {ex['user']}\nМоника: {ex['monika']}")
         parts.append("\n".join(ex_lines))
 
     parts.append(
         "\n=== МИМИКА И ДЕЙСТВИЯ В ИГРЕ ===\n"
-        "- Для романтических действий и окружения доступны: `kiss`, `hug`, `holdme`, "
+        "- Для романтических действий и окружения доступны: `kiss`, `hug`, `holdme`, `sexting_done`, "
         "`weather:clear|rain|snow|thunder|overcast`, `music:piano|monika|your_reality|silence|stop`, "
         "`islands`, `minigame:chess|pong|nou|hangman`, а также автономный гардероб: "
         "`clothes:<id>`, `hair:<id>`, `acs:<id>`, `unwear_acs:<id>`.\n"

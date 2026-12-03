@@ -1,0 +1,33 @@
+# Python & Virtualenvs
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Ren'Py compiled bytecode & runtime caches
+*.rpyc
+*.rpymc
+*.rpa
+game/Submods/MAICA_ChatSubmod/vista_cache/
+game/Submods/MAICA_ChatSubmod/magick
+game/Submods/MAICA_ChatSubmod/magick.exe
+
+# Secrets, local state & personal data
+.env
+.env.*
+!.env.example
+backend/data/
+memory_diary/
+*.db
+*.db-wal
+*.db-shm
+*.log
+monika-pairing.txt
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

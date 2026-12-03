@@ -1,0 +1,32 @@
+services:
+  qwen3-tts-pc:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: qwen3-tts-pc:latest
+    container_name: qwen3-tts-pc
+    restart: unless-stopped
+    ports:
+      - "7865:7865"
+    environment:
+      - QWEN3_MODEL_DIR=/models/qwen3-tts-1.7b-base
+      - QWEN3_VOICES_DIRS=/voices
+      - QWEN3_DEFAULT_VOICE=monika
+      - QWEN3_DEFAULT_LANGUAGE=Russian
+      - QWEN3_DTYPE=bfloat16
+      - QWEN3_DEVICE=cuda:0
+      - QWEN3_HOST=0.0.0.0
+      - QWEN3_PORT=7865
+      - QWEN3_XVEC_VOICES=monika,ref_yt_monika_en,azura
+      - HF_HOME=/tmp/hf_cache
+    volumes:
+      - ../../scripts/qwen3_tts_server.py:/app/qwen3_tts_server.py:ro
+      - E:/ai_models/tts_bench/models/qwen3-tts-1.7b-base:/models/qwen3-tts-1.7b-base:ro
+      - E:/ai_models/tts_bench/voices:/voices:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

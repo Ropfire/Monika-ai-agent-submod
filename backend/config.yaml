@@ -1,0 +1,87 @@
+# Monika Agent Configuration
+server:
+  host: "127.0.0.1"
+  port: 23333
+  debug: true
+
+llm:
+  # Primary Provider: 'cliproxy' | 'kinetic' | 'openrouter' | 'lmstudio'
+  default_provider: "cliproxy"
+  
+  cliproxy:
+    base_url: "http://192.168.0.40:8317/v1"
+    api_key: ""  # Loaded from CLIPROXY_API_KEY env / .env
+    primary_model: "deepseek-v4.1-flash-1017-kinetic"
+    vision_model: "nvidia/nemotron-3.5-super-vl:free"
+    reasoning_model: "deepseek-v4-pro"
+    fallback_model: "deepseek-v4.1-flash"
+    timeout_seconds: 60
+
+  kinetic:
+    base_url: "https://api.kineticrouter.com/v1"
+    api_key: ""  # Loaded from KINETIC_API_KEY env / .env
+    primary_model: "deepseek-v4.1-flash-1017"
+    fallback_model: "deepseek-v4.1-flash"
+    reasoning_model: "deepseek-v4-pro"
+    timeout_seconds: 60
+
+  openrouter:
+    api_key: ""  # Loaded automatically from OPENROUTER_API_KEY env / .env
+    base_url: "https://openrouter.ai/api/v1"
+    primary_model: "deepseek/deepseek-v4-flash"
+    vision_model: "qwen/qwen3.8-flash"
+    reasoning_model: "google/gemini-3.7-flash"
+    free_fallback_model: "nvidia/nemotron-3.5-lightning:free"
+    timeout_seconds: 60
+    
+  lmstudio:
+    base_url: "http://127.0.0.1:1234/v1"
+    api_key: "lm-studio"
+    local_model: "Qwen/Qwen3.8-27B"
+    timeout_seconds: 90
+
+memory:
+  sqlite_db_path: "backend/data/memory.db"
+  diary_export_dir: "memory_diary"
+  vector_backend: "sqlite_fts5"
+  core_memory_max_tokens: 500
+
+voice:
+  fish_audio_url: "http://192.168.0.9:7865/v1/tts"
+  fallback_tts_url: "http://192.168.0.40:7865/v1/tts"
+  reference_id: "monika"
+  silent_mode: false
+  max_cache_entries: 32
+  stt_url: null
+  stt_model: "whisper-1"
+  state_file: "backend/data/voice_state.json"
+  timeout_seconds: 60
+
+perception:
+  enabled: true
+  source_mode: client  # принимать данные игрового ПК, не наблюдать сервер
+  stale_seconds: 120
+  # Опрос активного окна и нагрузки. Скриншоты строго opt-in (allow_screenshots: false).
+  heartbeat_seconds: 30
+  keep_days: 7
+  game_vision_interval_seconds: 30
+  app_session_duration_minutes: 10
+  allow_computer_use: false   # никакого управления мышью/клавиатурой
+  allow_screenshots: false    # Фаза 5.2: opt-in VLM только при явном включении
+  vision_max_bytes: 2000000
+
+autonomy:
+  idle_enabled: true
+  idle_interval_seconds: 1800
+  min_idle_seconds: 1800
+  telegram_enabled: true
+  telegram_poll_timeout: 25
+  reminder_check_interval_seconds: 60
+
+security:
+  profile: "SAFE"  # 'SAFE' | 'DEVELOPER' | 'UNRESTRICTED'
+  audit_log_path: "backend/data/audit.log"
+  action_log_path: "backend/data/actions.log"
+  allowed_workspaces:
+    - "workspace"
+    - "memory_diary"

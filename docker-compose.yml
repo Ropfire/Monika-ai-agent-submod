@@ -1,0 +1,38 @@
+services:
+  monika-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: monika-ai-backend
+    restart: unless-stopped
+    ports:
+      - "23334:23333"
+    environment:
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - CLIPROXY_API_KEY=${CLIPROXY_API_KEY:-}
+      - KINETIC_API_KEY=${KINETIC_API_KEY:-}
+      - MONIKA_TELEMETRY_TOKEN=${MONIKA_TELEMETRY_TOKEN:-}
+      - MONIKA_API_TOKEN=${MONIKA_API_TOKEN:-}
+      - MONIKA_CORS_ORIGINS=${MONIKA_CORS_ORIGINS:-}
+      - FISH_AUDIO_URL=${FISH_AUDIO_URL:-http://192.168.0.9:7860/v1/tts}
+      - FISH_AUDIO_REFERENCE_ID=${FISH_AUDIO_REFERENCE_ID:-}
+      - MONIKA_VOICE_SILENT_MODE=${MONIKA_VOICE_SILENT_MODE:-}
+      - MONIKA_STT_URL=${MONIKA_STT_URL:-}
+      - MONIKA_STT_API_KEY=${MONIKA_STT_API_KEY:-}
+      - MONIKA_ALLOW_SCREENSHOTS=${MONIKA_ALLOW_SCREENSHOTS:-false}
+      - MONIKA_IDLE_ENABLED=${MONIKA_IDLE_ENABLED:-true}
+      - MONIKA_TELEGRAM_TOKEN=${MONIKA_TELEGRAM_TOKEN:-}
+      - MONIKA_TELEGRAM_ALLOWED_USERS=${MONIKA_TELEGRAM_ALLOWED_USERS:-}
+      - HTTPS_PROXY=${HTTPS_PROXY:-}
+      - HTTP_PROXY=${HTTP_PROXY:-}
+    volumes:
+      - ./backend:/app/backend
+      - ./backend/data:/app/backend/data
+      - ./memory_diary:/app/memory_diary
+    networks:
+      - default
+      - proxy_net
+
+networks:
+  proxy_net:
+    external: true

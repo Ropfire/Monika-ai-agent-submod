@@ -1,0 +1,4304 @@
+{
+  "categories": {
+    "smile": [
+      {
+        "code": "2eub",
+        "en": "smile, crossed arms, speaking",
+        "ru": "улыбка, скрещённые руки, речь",
+        "weight": 0.2,
+        "zh": "微笑"
+      },
+      {
+        "code": "1eua",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.1
+      },
+      {
+        "code": "1duu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.05
+      },
+      {
+        "code": "1hubla",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.25
+      },
+      {
+        "code": "1hubsu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1hubsb",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1ekblb",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.35
+      },
+      {
+        "code": "1euu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.2
+      },
+      {
+        "code": "1esa",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.2
+      },
+      {
+        "code": "1eubsa",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1dku",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.6
+      },
+      {
+        "code": "1hublu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.3
+      },
+      {
+        "code": "1eubfu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.55
+      },
+      {
+        "code": "1hka",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.2
+      },
+      {
+        "code": "1etu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1eubla",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.35
+      },
+      {
+        "code": "1rka",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.5
+      },
+      {
+        "code": "1eubsu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1rtu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.3
+      },
+      {
+        "code": "1rua",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.3
+      },
+      {
+        "code": "1rsbla",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1lua",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.3
+      },
+      {
+        "code": "1eubsb",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.2
+      },
+      {
+        "code": "1ekbftpa",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.5
+      },
+      {
+        "code": "1fkbsa",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.5
+      },
+      {
+        "code": "1hkbla",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1rsu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.35
+      },
+      {
+        "code": "1hkb",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1fua",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.5
+      },
+      {
+        "code": "1dkblu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1huu",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.25
+      },
+      {
+        "code": "1eta",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1esb",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.05
+      },
+      {
+        "code": "1lka",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1rsb",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.3
+      },
+      {
+        "code": "1eubfa",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1esbfa",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.35
+      },
+      {
+        "code": "1rta",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      },
+      {
+        "code": "1ektdsdla",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1eksdra",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1husdla",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.45
+      },
+      {
+        "code": "1lta",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.3
+      },
+      {
+        "code": "1husdlb",
+        "zh": "微笑",
+        "en": "smile",
+        "ru": "улыбка",
+        "weight": 0.4
+      }
+    ],
+    "worry": [
+      {
+        "code": "1ekc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.35
+      },
+      {
+        "code": "1esc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.25
+      },
+      {
+        "code": "1eksdld",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.25
+      },
+      {
+        "code": "1rkd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.3
+      },
+      {
+        "code": "1wkd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.4
+      },
+      {
+        "code": "1dsd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.15
+      },
+      {
+        "code": "1ltd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.15
+      },
+      {
+        "code": "1dkc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.4
+      },
+      {
+        "code": "1rksdld",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.4
+      },
+      {
+        "code": "1eksdla",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.7
+      },
+      {
+        "code": "1eksdlc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.15
+      },
+      {
+        "code": "1esd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.55
+      },
+      {
+        "code": "1lkc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.3
+      },
+      {
+        "code": "1etd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.5
+      },
+      {
+        "code": "1dkd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.15
+      },
+      {
+        "code": "1rsc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.15
+      },
+      {
+        "code": "1dkbfsdlc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.45
+      },
+      {
+        "code": "1ekp",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.2
+      },
+      {
+        "code": "1fktpd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.4
+      },
+      {
+        "code": "1lkd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.15
+      },
+      {
+        "code": "1rktuc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.6
+      },
+      {
+        "code": "1ektdc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.65
+      },
+      {
+        "code": "1lktdc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.65
+      },
+      {
+        "code": "1ektpc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.9
+      },
+      {
+        "code": "1eksdrd",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.1
+      },
+      {
+        "code": "1wusdld",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.25
+      },
+      {
+        "code": "1essdlc",
+        "zh": "担心",
+        "en": "worry",
+        "ru": "беспокойство",
+        "weight": 0.05
+      }
+    ],
+    "laugh": [
+      {
+        "code": "1eka",
+        "zh": "笑",
+        "en": "laugh",
+        "ru": "смех",
+        "weight": 0.25
+      },
+      {
+        "code": "1hub",
+        "zh": "笑",
+        "en": "laugh",
+        "ru": "смех",
+        "weight": 0.35
+      },
+      {
+        "code": "1eub",
+        "zh": "笑",
+        "en": "laugh",
+        "ru": "смех",
+        "weight": 0.25
+      }
+    ],
+    "thinking": [
+      {
+        "code": "1ekd",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.6
+      },
+      {
+        "code": "1eud",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.2
+      },
+      {
+        "code": "1rtc",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.15
+      },
+      {
+        "code": "1dtc",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.25
+      },
+      {
+        "code": "1euo",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.25
+      },
+      {
+        "code": "1rtd",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.15
+      },
+      {
+        "code": "1lud",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.3
+      },
+      {
+        "code": "1lsp",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.2
+      },
+      {
+        "code": "1rud",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.3
+      },
+      {
+        "code": "1duc",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.3
+      },
+      {
+        "code": "1rssdlc",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.4
+      },
+      {
+        "code": "1ruc",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.2
+      },
+      {
+        "code": "1rsd",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.1
+      },
+      {
+        "code": "1rtsdlc",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.1
+      },
+      {
+        "code": "1luc",
+        "zh": "思考",
+        "en": "thinking",
+        "ru": "задумчивость",
+        "weight": 0.1
+      }
+    ],
+    "happy": [
+      {
+        "code": "1ekbsa",
+        "zh": "开心",
+        "en": "happy",
+        "ru": "радость",
+        "weight": 0.45
+      },
+      {
+        "code": "1hua",
+        "zh": "开心",
+        "en": "happy",
+        "ru": "радость",
+        "weight": 0.3
+      },
+      {
+        "code": "1eub",
+        "zh": "开心",
+        "en": "happy",
+        "ru": "радость",
+        "weight": 0.15
+      },
+      {
+        "code": "1ekbsb",
+        "zh": "开心",
+        "en": "happy",
+        "ru": "радость",
+        "weight": 0.45
+      },
+      {
+        "code": "1hublb",
+        "zh": "开心",
+        "en": "happy",
+        "ru": "радость",
+        "weight": 0.4
+      },
+      {
+        "code": "1wua",
+        "zh": "开心",
+        "en": "happy",
+        "ru": "радость",
+        "weight": 0.45
+      },
+      {
+        "code": "1hkbfa",
+        "zh": "开心",
+        "en": "happy",
+        "ru": "радость",
+        "weight": 0.4
+      }
+    ],
+    "angry": [
+      {
+        "code": "1wfw",
+        "zh": "生气",
+        "en": "angry",
+        "ru": "гнев",
+        "weight": 0.95
+      },
+      {
+        "code": "1wfc",
+        "zh": "生气",
+        "en": "angry",
+        "ru": "гнев",
+        "weight": 0.6
+      },
+      {
+        "code": "1wfd",
+        "zh": "生气",
+        "en": "angry",
+        "ru": "гнев",
+        "weight": 0.75
+      },
+      {
+        "code": "1wfx",
+        "zh": "生气",
+        "en": "angry",
+        "ru": "гнев",
+        "weight": 0.9
+      },
+      {
+        "code": "1eftdc",
+        "zh": "生气",
+        "en": "angry",
+        "ru": "гнев",
+        "weight": 0.9
+      }
+    ],
+    "blush": [
+      {
+        "code": "1dubfu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.35
+      },
+      {
+        "code": "1ekbfa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.3
+      },
+      {
+        "code": "1dubsu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.15
+      },
+      {
+        "code": "1hubfa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.45
+      },
+      {
+        "code": "1lsbsa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.4
+      },
+      {
+        "code": "1hubsa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.15
+      },
+      {
+        "code": "1ekblu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.3
+      },
+      {
+        "code": "1lubsb",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.15
+      },
+      {
+        "code": "1ekbfb",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.5
+      },
+      {
+        "code": "1tubfb",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.45
+      },
+      {
+        "code": "1ekbsu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.25
+      },
+      {
+        "code": "1lkbfb",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.55
+      },
+      {
+        "code": "1dkbfu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.35
+      },
+      {
+        "code": "1rubfu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.4
+      },
+      {
+        "code": "1fkbfu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.45
+      },
+      {
+        "code": "1lubsu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.1
+      },
+      {
+        "code": "1lubsa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.25
+      },
+      {
+        "code": "1msbfb",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.3
+      },
+      {
+        "code": "1hkbfsdlb",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.6
+      },
+      {
+        "code": "1ekbfsdla",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.55
+      },
+      {
+        "code": "1dkbsa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.25
+      },
+      {
+        "code": "1rubsa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.2
+      },
+      {
+        "code": "1ekbftda",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.75
+      },
+      {
+        "code": "1rkbsd",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.4
+      },
+      {
+        "code": "1fkbsu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.35
+      },
+      {
+        "code": "1hkbsa",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.2
+      },
+      {
+        "code": "1tkbfu",
+        "zh": "脸红",
+        "en": "blush",
+        "ru": "румянец",
+        "weight": 0.4
+      }
+    ],
+    "gaze": [
+      {
+        "code": "1etc",
+        "zh": "凝视",
+        "en": "gaze",
+        "ru": "пристальный взгляд",
+        "weight": 0.25
+      },
+      {
+        "code": "1euc",
+        "zh": "凝视",
+        "en": "gaze",
+        "ru": "пристальный взгляд",
+        "weight": 0.4
+      }
+    ],
+    "serious": [
+      {
+        "code": "1dsc",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.2
+      },
+      {
+        "code": "1rkc",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.25
+      },
+      {
+        "code": "1tkc",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.25
+      },
+      {
+        "code": "1tkd",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.15
+      },
+      {
+        "code": "1dksdlc",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.65
+      },
+      {
+        "code": "1dftdc",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.9
+      },
+      {
+        "code": "1efsdlc",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.55
+      },
+      {
+        "code": "1dksdld",
+        "zh": "沉重",
+        "en": "serious",
+        "ru": "серьезность",
+        "weight": 0.35
+      }
+    ],
+    "longing": [
+      {
+        "code": "1lubfb",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.35
+      },
+      {
+        "code": "1hubfb",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.3
+      },
+      {
+        "code": "1dka",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.15
+      },
+      {
+        "code": "1dubsb",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.35
+      },
+      {
+        "code": "1dkbsu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.35
+      },
+      {
+        "code": "1dkbfa",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.4
+      },
+      {
+        "code": "1rubsb",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.55
+      },
+      {
+        "code": "1dua",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.15
+      },
+      {
+        "code": "1dublb",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.35
+      },
+      {
+        "code": "1rubsu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.3
+      },
+      {
+        "code": "1dubsa",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.25
+      },
+      {
+        "code": "1lubfu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.2
+      },
+      {
+        "code": "1rub",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.1
+      },
+      {
+        "code": "1luu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.1
+      },
+      {
+        "code": "1dkbssdlu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.3
+      },
+      {
+        "code": "1dubfa",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.35
+      },
+      {
+        "code": "1ruu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.15
+      },
+      {
+        "code": "1dkbfb",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.5
+      },
+      {
+        "code": "1rkbsu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.3
+      },
+      {
+        "code": "1rusdlu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.1
+      },
+      {
+        "code": "1rtb",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.05
+      },
+      {
+        "code": "1lublu",
+        "zh": "憧憬",
+        "en": "longing",
+        "ru": "нежность",
+        "weight": 0.25
+      }
+    ],
+    "delight": [
+      {
+        "code": "1sub",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.35
+      },
+      {
+        "code": "1wubsw",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.25
+      },
+      {
+        "code": "1wubsb",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.55
+      },
+      {
+        "code": "1subsa",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.35
+      },
+      {
+        "code": "1sud",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.25
+      },
+      {
+        "code": "1subsb",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.3
+      },
+      {
+        "code": "1subsd",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.45
+      },
+      {
+        "code": "1sua",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.25
+      },
+      {
+        "code": "1subsu",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.3
+      },
+      {
+        "code": "1skbla",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.35
+      },
+      {
+        "code": "1sktpa",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.55
+      },
+      {
+        "code": "1ska",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.35
+      },
+      {
+        "code": "1suu",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.25
+      },
+      {
+        "code": "1suo",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.05
+      },
+      {
+        "code": "1wubso",
+        "zh": "惊喜",
+        "en": "delight",
+        "ru": "восторг",
+        "weight": 0.3
+      }
+    ],
+    "awkward": [
+      {
+        "code": "1hksdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1lksdla",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1hksdrb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1rksdla",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.35
+      },
+      {
+        "code": "1rksdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.45
+      },
+      {
+        "code": "1lksdrb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.4
+      },
+      {
+        "code": "1lkbsb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.35
+      },
+      {
+        "code": "1rusdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.2
+      },
+      {
+        "code": "1lksdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.3
+      },
+      {
+        "code": "1eksdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.25
+      },
+      {
+        "code": "1rssdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.2
+      },
+      {
+        "code": "1hksdla",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.05
+      },
+      {
+        "code": "1lksdld",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.05
+      },
+      {
+        "code": "1hkbfb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.3
+      },
+      {
+        "code": "1rksdlu",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.1
+      },
+      {
+        "code": "1rkbla",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1hkblb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1rssdrb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.25
+      },
+      {
+        "code": "1lsbssdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.55
+      },
+      {
+        "code": "1hkbsb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.25
+      },
+      {
+        "code": "1lssdrc",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1lssdrb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1lssdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1lusdru",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1hfsdld",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.95
+      },
+      {
+        "code": "1hksdlu",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1rusdla",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.15
+      },
+      {
+        "code": "1hkblsdlb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.45
+      },
+      {
+        "code": "1rksdrb",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.3
+      },
+      {
+        "code": "1ekbssdla",
+        "zh": "尴尬",
+        "en": "awkward",
+        "ru": "неловкость",
+        "weight": 0.5
+      }
+    ],
+    "smug": [
+      {
+        "code": "1tsbsa",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.35
+      },
+      {
+        "code": "1tubsb",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.35
+      },
+      {
+        "code": "1tubfu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.4
+      },
+      {
+        "code": "1tua",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.2
+      },
+      {
+        "code": "1tub",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.35
+      },
+      {
+        "code": "1tubla",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.35
+      },
+      {
+        "code": "1tuu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.05
+      },
+      {
+        "code": "1tubsu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.45
+      },
+      {
+        "code": "1tku",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.15
+      },
+      {
+        "code": "1tsb",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.1
+      },
+      {
+        "code": "1tsu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.1
+      },
+      {
+        "code": "1msblu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.3
+      },
+      {
+        "code": "1ttu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.05
+      },
+      {
+        "code": "1gsbsu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.35
+      },
+      {
+        "code": "1tsbfu",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.25
+      },
+      {
+        "code": "1tubsa",
+        "zh": "意味深长",
+        "en": "smug",
+        "ru": "хитрость",
+        "weight": 0.45
+      }
+    ],
+    "surprise": [
+      {
+        "code": "1wuo",
+        "zh": "惊讶",
+        "en": "surprise",
+        "ru": "удивление",
+        "weight": 0.2
+      },
+      {
+        "code": "1wubld",
+        "zh": "惊讶",
+        "en": "surprise",
+        "ru": "удивление",
+        "weight": 0.4
+      },
+      {
+        "code": "1wud",
+        "zh": "惊讶",
+        "en": "surprise",
+        "ru": "удивление",
+        "weight": 0.3
+      },
+      {
+        "code": "1wuw",
+        "zh": "惊讶",
+        "en": "surprise",
+        "ru": "удивление",
+        "weight": 0.1
+      },
+      {
+        "code": "1wuc",
+        "zh": "惊讶",
+        "en": "surprise",
+        "ru": "удивление",
+        "weight": 0.05
+      }
+    ],
+    "relaxed": [
+      {
+        "code": "1eublb",
+        "zh": "轻松",
+        "en": "relaxed",
+        "ru": "расслабленность",
+        "weight": 0.05
+      },
+      {
+        "code": "1eubfb",
+        "zh": "轻松",
+        "en": "relaxed",
+        "ru": "расслабленность",
+        "weight": 0.25
+      },
+      {
+        "code": "1dksdla",
+        "zh": "轻松",
+        "en": "relaxed",
+        "ru": "расслабленность",
+        "weight": 0.45
+      }
+    ],
+    "shy": [
+      {
+        "code": "1rsbsa",
+        "zh": "害羞",
+        "en": "shy",
+        "ru": "смущение",
+        "weight": 0.2
+      },
+      {
+        "code": "1lkbsa",
+        "zh": "害羞",
+        "en": "shy",
+        "ru": "смущение",
+        "weight": 0.3
+      },
+      {
+        "code": "1lsbssdrb",
+        "zh": "害羞",
+        "en": "shy",
+        "ru": "смущение",
+        "weight": 0.2
+      },
+      {
+        "code": "1rkbsa",
+        "zh": "害羞",
+        "en": "shy",
+        "ru": "смущение",
+        "weight": 0.2
+      },
+      {
+        "code": "1lkbfa",
+        "zh": "害羞",
+        "en": "shy",
+        "ru": "смущение",
+        "weight": 0.35
+      },
+      {
+        "code": "1rkbssdlb",
+        "zh": "害羞",
+        "en": "shy",
+        "ru": "смущение",
+        "weight": 0.25
+      },
+      {
+        "code": "1rkbfsdlb",
+        "zh": "害羞",
+        "en": "shy",
+        "ru": "смущение",
+        "weight": 0.4
+      }
+    ],
+    "neutral": [
+      {
+        "code": "1hfw",
+        "zh": "急切",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.95
+      },
+      {
+        "code": "1tfo",
+        "zh": "急切",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.4
+      },
+      {
+        "code": "1tfu",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.45
+      },
+      {
+        "code": "1tfd",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.55
+      },
+      {
+        "code": "1tfc",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.5
+      },
+      {
+        "code": "1rfc",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.5
+      },
+      {
+        "code": "1efc",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.45
+      },
+      {
+        "code": "1dfc",
+        "zh": "严肃",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.6
+      },
+      {
+        "code": "1tsc",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.25
+      },
+      {
+        "code": "1lsc",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.1
+      },
+      {
+        "code": "1wubfsdld",
+        "zh": "感动",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.45
+      },
+      {
+        "code": "1efb",
+        "zh": "激动",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.5
+      },
+      {
+        "code": "1efu",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.55
+      },
+      {
+        "code": "1ekbla",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.15
+      },
+      {
+        "code": "1eku",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.05
+      },
+      {
+        "code": "1ekbfu",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.4
+      },
+      {
+        "code": "1kua",
+        "zh": "眨眼",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.25
+      },
+      {
+        "code": "1efp",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.25
+      },
+      {
+        "code": "1nublu",
+        "zh": "眨眼",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.25
+      },
+      {
+        "code": "1dfu",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.15
+      },
+      {
+        "code": "1ekb",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.1
+      },
+      {
+        "code": "1efd",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.65
+      },
+      {
+        "code": "1hfu",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.2
+      },
+      {
+        "code": "1dktdc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.8
+      },
+      {
+        "code": "1ektsc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.85
+      },
+      {
+        "code": "1rktsd",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.9
+      },
+      {
+        "code": "1lfc",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.45
+      },
+      {
+        "code": "1lktsc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.7
+      },
+      {
+        "code": "1msb",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.05
+      },
+      {
+        "code": "1tkx",
+        "zh": "厌恶",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.65
+      },
+      {
+        "code": "1tfb",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.55
+      },
+      {
+        "code": "1ttb",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.05
+      },
+      {
+        "code": "1ektda",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.75
+      },
+      {
+        "code": "1dsa",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.05
+      },
+      {
+        "code": "1tkbsu",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.35
+      },
+      {
+        "code": "1rkbssdla",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.4
+      },
+      {
+        "code": "1dkbftpa",
+        "zh": "感动",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.95
+      },
+      {
+        "code": "1dkbftda",
+        "zh": "感动",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.95
+      },
+      {
+        "code": "1dktpc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.8
+      },
+      {
+        "code": "1dftsc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.95
+      },
+      {
+        "code": "1lfp",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.2
+      },
+      {
+        "code": "1hkbssdlb",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.4
+      },
+      {
+        "code": "1ektpu",
+        "zh": "感动",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.45
+      },
+      {
+        "code": "1dktdu",
+        "zh": "感动",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.9
+      },
+      {
+        "code": "1dktpu",
+        "zh": "感动",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.9
+      },
+      {
+        "code": "1ektpa",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.1
+      },
+      {
+        "code": "1tka",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.15
+      },
+      {
+        "code": "1lftsc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.9
+      },
+      {
+        "code": "1rktsc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.9
+      },
+      {
+        "code": "1rfd",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.25
+      },
+      {
+        "code": "1tfbfb",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.45
+      },
+      {
+        "code": "1rublb",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.25
+      },
+      {
+        "code": "1wko",
+        "zh": "害怕",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.45
+      },
+      {
+        "code": "1kuu",
+        "zh": "眨眼",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.3
+      },
+      {
+        "code": "1tsbsu",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.35
+      },
+      {
+        "code": "1tsbsb",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.2
+      },
+      {
+        "code": "1rsp",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.1
+      },
+      {
+        "code": "1tfx",
+        "zh": "厌恶",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.8
+      },
+      {
+        "code": "1tst",
+        "zh": "可爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.5
+      },
+      {
+        "code": "1dstdc",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.75
+      },
+      {
+        "code": "1lfu",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.3
+      },
+      {
+        "code": "1wktsd",
+        "zh": "害怕",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.75
+      },
+      {
+        "code": "1wktsw",
+        "zh": "害怕",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.9
+      },
+      {
+        "code": "1lfd",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.3
+      },
+      {
+        "code": "1rkbfu",
+        "zh": "宠爱",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.3
+      },
+      {
+        "code": "1efo",
+        "zh": "不满",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.5
+      },
+      {
+        "code": "1tubfa",
+        "zh": "得意",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.2
+      },
+      {
+        "code": "1ksbsa",
+        "zh": "眨眼",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.4
+      },
+      {
+        "code": "1kubfu",
+        "zh": "眨眼",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.4
+      },
+      {
+        "code": "1ektud",
+        "zh": "伤心",
+        "en": "neutral",
+        "ru": "нейтрально",
+        "weight": 0.75
+      }
+    ]
+  },
+  "all": [
+    {
+      "code": "1eua",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.1
+    },
+    {
+      "code": "1ekc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.35
+    },
+    {
+      "code": "1esc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.25
+    },
+    {
+      "code": "1eka",
+      "zh": "笑",
+      "en": "laugh",
+      "ru": "смех",
+      "weight": 0.25
+    },
+    {
+      "code": "1ekd",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.6
+    },
+    {
+      "code": "1eud",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.2
+    },
+    {
+      "code": "1duu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.05
+    },
+    {
+      "code": "1ekbsa",
+      "zh": "开心",
+      "en": "happy",
+      "ru": "радость",
+      "weight": 0.45
+    },
+    {
+      "code": "1wfw",
+      "zh": "生气",
+      "en": "angry",
+      "ru": "гнев",
+      "weight": 0.95
+    },
+    {
+      "code": "1dubfu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.35
+    },
+    {
+      "code": "1etc",
+      "zh": "凝视",
+      "en": "gaze",
+      "ru": "пристальный взгляд",
+      "weight": 0.25
+    },
+    {
+      "code": "1hua",
+      "zh": "开心",
+      "en": "happy",
+      "ru": "радость",
+      "weight": 0.3
+    },
+    {
+      "code": "1dsc",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.2
+    },
+    {
+      "code": "1lubfb",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.35
+    },
+    {
+      "code": "1hubfb",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.3
+    },
+    {
+      "code": "1sub",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.35
+    },
+    {
+      "code": "1euc",
+      "zh": "凝视",
+      "en": "gaze",
+      "ru": "пристальный взгляд",
+      "weight": 0.4
+    },
+    {
+      "code": "1ekbfa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.3
+    },
+    {
+      "code": "1hksdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1dubsu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.15
+    },
+    {
+      "code": "1hubfa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.45
+    },
+    {
+      "code": "1hub",
+      "zh": "笑",
+      "en": "laugh",
+      "ru": "смех",
+      "weight": 0.35
+    },
+    {
+      "code": "1tsbsa",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.35
+    },
+    {
+      "code": "1lsbsa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.4
+    },
+    {
+      "code": "1rkc",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.25
+    },
+    {
+      "code": "1lksdla",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1wuo",
+      "zh": "惊讶",
+      "en": "surprise",
+      "ru": "удивление",
+      "weight": 0.2
+    },
+    {
+      "code": "1eublb",
+      "zh": "轻松",
+      "en": "relaxed",
+      "ru": "расслабленность",
+      "weight": 0.05
+    },
+    {
+      "code": "1hksdrb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1eub",
+      "zh": "开心",
+      "en": "happy",
+      "ru": "радость",
+      "weight": 0.15
+    },
+    {
+      "code": "1hubla",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.25
+    },
+    {
+      "code": "1dka",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.15
+    },
+    {
+      "code": "1dubsb",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.35
+    },
+    {
+      "code": "1hubsu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1hubsb",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1rksdla",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.35
+    },
+    {
+      "code": "1rsbsa",
+      "zh": "害羞",
+      "en": "shy",
+      "ru": "смущение",
+      "weight": 0.2
+    },
+    {
+      "code": "1lkbsa",
+      "zh": "害羞",
+      "en": "shy",
+      "ru": "смущение",
+      "weight": 0.3
+    },
+    {
+      "code": "1lsbssdrb",
+      "zh": "害羞",
+      "en": "shy",
+      "ru": "смущение",
+      "weight": 0.2
+    },
+    {
+      "code": "1hubsa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.15
+    },
+    {
+      "code": "1ekblb",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.35
+    },
+    {
+      "code": "1wubld",
+      "zh": "惊讶",
+      "en": "surprise",
+      "ru": "удивление",
+      "weight": 0.4
+    },
+    {
+      "code": "1dkbsu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.35
+    },
+    {
+      "code": "1rkbsa",
+      "zh": "害羞",
+      "en": "shy",
+      "ru": "смущение",
+      "weight": 0.2
+    },
+    {
+      "code": "1eubfb",
+      "zh": "轻松",
+      "en": "relaxed",
+      "ru": "расслабленность",
+      "weight": 0.25
+    },
+    {
+      "code": "1tkc",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.25
+    },
+    {
+      "code": "1hfw",
+      "zh": "急切",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.95
+    },
+    {
+      "code": "1tfo",
+      "zh": "急切",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.4
+    },
+    {
+      "code": "1tfu",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.45
+    },
+    {
+      "code": "1tfd",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.55
+    },
+    {
+      "code": "1tfc",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.5
+    },
+    {
+      "code": "1rfc",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.5
+    },
+    {
+      "code": "1wfc",
+      "zh": "生气",
+      "en": "angry",
+      "ru": "гнев",
+      "weight": 0.6
+    },
+    {
+      "code": "1efc",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.45
+    },
+    {
+      "code": "1tubsb",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.35
+    },
+    {
+      "code": "1rksdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.45
+    },
+    {
+      "code": "1dfc",
+      "zh": "严肃",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.6
+    },
+    {
+      "code": "1euu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.2
+    },
+    {
+      "code": "1tubfu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.4
+    },
+    {
+      "code": "1tsc",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.25
+    },
+    {
+      "code": "1tua",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.2
+    },
+    {
+      "code": "1esa",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.2
+    },
+    {
+      "code": "1tub",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.35
+    },
+    {
+      "code": "1wubsw",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.25
+    },
+    {
+      "code": "1wud",
+      "zh": "惊讶",
+      "en": "surprise",
+      "ru": "удивление",
+      "weight": 0.3
+    },
+    {
+      "code": "1ekblu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.3
+    },
+    {
+      "code": "1lubsb",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.15
+    },
+    {
+      "code": "1ekbfb",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.5
+    },
+    {
+      "code": "1lsc",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.1
+    },
+    {
+      "code": "1tubfb",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.45
+    },
+    {
+      "code": "1dkbfa",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.4
+    },
+    {
+      "code": "1lksdrb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.4
+    },
+    {
+      "code": "1ekbsu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.25
+    },
+    {
+      "code": "1tubla",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.35
+    },
+    {
+      "code": "1eubsa",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1dku",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.6
+    },
+    {
+      "code": "1tuu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.05
+    },
+    {
+      "code": "1wubfsdld",
+      "zh": "感动",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.45
+    },
+    {
+      "code": "1wubsb",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.55
+    },
+    {
+      "code": "1lkbfb",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.55
+    },
+    {
+      "code": "1efb",
+      "zh": "激动",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.5
+    },
+    {
+      "code": "1lkbfa",
+      "zh": "害羞",
+      "en": "shy",
+      "ru": "смущение",
+      "weight": 0.35
+    },
+    {
+      "code": "1subsa",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.35
+    },
+    {
+      "code": "1dkbfu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.35
+    },
+    {
+      "code": "1rubfu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.4
+    },
+    {
+      "code": "1sud",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.25
+    },
+    {
+      "code": "1subsb",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.3
+    },
+    {
+      "code": "1eksdld",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.25
+    },
+    {
+      "code": "1rkd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.3
+    },
+    {
+      "code": "1subsd",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.45
+    },
+    {
+      "code": "1wkd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.4
+    },
+    {
+      "code": "1efu",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.55
+    },
+    {
+      "code": "1hublu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.3
+    },
+    {
+      "code": "1ekbla",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.15
+    },
+    {
+      "code": "1eku",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.05
+    },
+    {
+      "code": "1fkbfu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.45
+    },
+    {
+      "code": "1dsd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.15
+    },
+    {
+      "code": "1ekbfu",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.4
+    },
+    {
+      "code": "1ekbsb",
+      "zh": "开心",
+      "en": "happy",
+      "ru": "радость",
+      "weight": 0.45
+    },
+    {
+      "code": "1kua",
+      "zh": "眨眼",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.25
+    },
+    {
+      "code": "1lkbsb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.35
+    },
+    {
+      "code": "1tubsu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.45
+    },
+    {
+      "code": "1eubfu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.55
+    },
+    {
+      "code": "1ltd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.15
+    },
+    {
+      "code": "1dkc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.4
+    },
+    {
+      "code": "1efp",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.25
+    },
+    {
+      "code": "1hka",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.2
+    },
+    {
+      "code": "1rusdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.2
+    },
+    {
+      "code": "1tku",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.15
+    },
+    {
+      "code": "1nublu",
+      "zh": "眨眼",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.25
+    },
+    {
+      "code": "1dfu",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.15
+    },
+    {
+      "code": "1lksdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.3
+    },
+    {
+      "code": "1eksdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.25
+    },
+    {
+      "code": "1ekb",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.1
+    },
+    {
+      "code": "1tsb",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.1
+    },
+    {
+      "code": "1rksdld",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.4
+    },
+    {
+      "code": "1wfd",
+      "zh": "生气",
+      "en": "angry",
+      "ru": "гнев",
+      "weight": 0.75
+    },
+    {
+      "code": "1efd",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.65
+    },
+    {
+      "code": "1rubsb",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.55
+    },
+    {
+      "code": "1hublb",
+      "zh": "开心",
+      "en": "happy",
+      "ru": "радость",
+      "weight": 0.4
+    },
+    {
+      "code": "1etu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1rssdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.2
+    },
+    {
+      "code": "1hfu",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.2
+    },
+    {
+      "code": "1eksdla",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.7
+    },
+    {
+      "code": "1eksdlc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.15
+    },
+    {
+      "code": "1eubla",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.35
+    },
+    {
+      "code": "1tsu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.1
+    },
+    {
+      "code": "1esd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.55
+    },
+    {
+      "code": "1msblu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.3
+    },
+    {
+      "code": "1hksdla",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.05
+    },
+    {
+      "code": "1lkc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.3
+    },
+    {
+      "code": "1wuw",
+      "zh": "惊讶",
+      "en": "surprise",
+      "ru": "удивление",
+      "weight": 0.1
+    },
+    {
+      "code": "1wfx",
+      "zh": "生气",
+      "en": "angry",
+      "ru": "гнев",
+      "weight": 0.9
+    },
+    {
+      "code": "1tkd",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.15
+    },
+    {
+      "code": "1lksdld",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.05
+    },
+    {
+      "code": "1etd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.5
+    },
+    {
+      "code": "1dksdlc",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.65
+    },
+    {
+      "code": "1dktdc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.8
+    },
+    {
+      "code": "1ektsc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.85
+    },
+    {
+      "code": "1rktsd",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.9
+    },
+    {
+      "code": "1dftdc",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.9
+    },
+    {
+      "code": "1dkd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.15
+    },
+    {
+      "code": "1lfc",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.45
+    },
+    {
+      "code": "1lktsc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.7
+    },
+    {
+      "code": "1rka",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.5
+    },
+    {
+      "code": "1wua",
+      "zh": "开心",
+      "en": "happy",
+      "ru": "радость",
+      "weight": 0.45
+    },
+    {
+      "code": "1msb",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.05
+    },
+    {
+      "code": "1tkx",
+      "zh": "厌恶",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.65
+    },
+    {
+      "code": "1lubsu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.1
+    },
+    {
+      "code": "1rsc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.15
+    },
+    {
+      "code": "1tfb",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.55
+    },
+    {
+      "code": "1ttu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.05
+    },
+    {
+      "code": "1eubsu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1lubsa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.25
+    },
+    {
+      "code": "1msbfb",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.3
+    },
+    {
+      "code": "1ttb",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.05
+    },
+    {
+      "code": "1hkbfsdlb",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.6
+    },
+    {
+      "code": "1dkbfsdlc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.45
+    },
+    {
+      "code": "1ekbfsdla",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.55
+    },
+    {
+      "code": "1hkbfb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.3
+    },
+    {
+      "code": "1rtc",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.15
+    },
+    {
+      "code": "1dtc",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.25
+    },
+    {
+      "code": "1rtu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.3
+    },
+    {
+      "code": "1rua",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.3
+    },
+    {
+      "code": "1rsbla",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1ekp",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.2
+    },
+    {
+      "code": "1ektda",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.75
+    },
+    {
+      "code": "1dsa",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.05
+    },
+    {
+      "code": "1lua",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.3
+    },
+    {
+      "code": "1dkbsa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.25
+    },
+    {
+      "code": "1rubsa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.2
+    },
+    {
+      "code": "1sua",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.25
+    },
+    {
+      "code": "1euo",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.25
+    },
+    {
+      "code": "1subsu",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.3
+    },
+    {
+      "code": "1eubsb",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.2
+    },
+    {
+      "code": "1tkbsu",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.35
+    },
+    {
+      "code": "1rkbssdla",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.4
+    },
+    {
+      "code": "1ekbftpa",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.5
+    },
+    {
+      "code": "1dkbftpa",
+      "zh": "感动",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.95
+    },
+    {
+      "code": "1dkbftda",
+      "zh": "感动",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.95
+    },
+    {
+      "code": "1dktpc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.8
+    },
+    {
+      "code": "1dftsc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.95
+    },
+    {
+      "code": "1eftdc",
+      "zh": "生气",
+      "en": "angry",
+      "ru": "гнев",
+      "weight": 0.9
+    },
+    {
+      "code": "1ekbftda",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.75
+    },
+    {
+      "code": "1dua",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.15
+    },
+    {
+      "code": "1rkbssdlb",
+      "zh": "害羞",
+      "en": "shy",
+      "ru": "смущение",
+      "weight": 0.25
+    },
+    {
+      "code": "1fkbsa",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.5
+    },
+    {
+      "code": "1lfp",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.2
+    },
+    {
+      "code": "1skbla",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.35
+    },
+    {
+      "code": "1rkbsd",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.4
+    },
+    {
+      "code": "1rksdlu",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.1
+    },
+    {
+      "code": "1fkbsu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.35
+    },
+    {
+      "code": "1hkbssdlb",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.4
+    },
+    {
+      "code": "1rtd",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.15
+    },
+    {
+      "code": "1hkbsa",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.2
+    },
+    {
+      "code": "1hkbla",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1dublb",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.35
+    },
+    {
+      "code": "1ektpu",
+      "zh": "感动",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.45
+    },
+    {
+      "code": "1sktpa",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.55
+    },
+    {
+      "code": "1dktdu",
+      "zh": "感动",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.9
+    },
+    {
+      "code": "1ska",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.35
+    },
+    {
+      "code": "1dktpu",
+      "zh": "感动",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.9
+    },
+    {
+      "code": "1suu",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.25
+    },
+    {
+      "code": "1ektpa",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.1
+    },
+    {
+      "code": "1tka",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.15
+    },
+    {
+      "code": "1suo",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.05
+    },
+    {
+      "code": "1lftsc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.9
+    },
+    {
+      "code": "1rktsc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.9
+    },
+    {
+      "code": "1lud",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.3
+    },
+    {
+      "code": "1rfd",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.25
+    },
+    {
+      "code": "1rsu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.35
+    },
+    {
+      "code": "1lsp",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.2
+    },
+    {
+      "code": "1fktpd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.4
+    },
+    {
+      "code": "1hkb",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1tkbfu",
+      "zh": "脸红",
+      "en": "blush",
+      "ru": "румянец",
+      "weight": 0.4
+    },
+    {
+      "code": "1tfbfb",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.45
+    },
+    {
+      "code": "1fua",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.5
+    },
+    {
+      "code": "1dkblu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1huu",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.25
+    },
+    {
+      "code": "1rud",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.3
+    },
+    {
+      "code": "1rubsu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.3
+    },
+    {
+      "code": "1dubsa",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.25
+    },
+    {
+      "code": "1eta",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1rublb",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.25
+    },
+    {
+      "code": "1duc",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.3
+    },
+    {
+      "code": "1rkbla",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1hkblb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1efsdlc",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.55
+    },
+    {
+      "code": "1esb",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.05
+    },
+    {
+      "code": "1wuc",
+      "zh": "惊讶",
+      "en": "surprise",
+      "ru": "удивление",
+      "weight": 0.05
+    },
+    {
+      "code": "1wko",
+      "zh": "害怕",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.45
+    },
+    {
+      "code": "1gsbsu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.35
+    },
+    {
+      "code": "1rssdlc",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.4
+    },
+    {
+      "code": "1kuu",
+      "zh": "眨眼",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.3
+    },
+    {
+      "code": "1dksdld",
+      "zh": "沉重",
+      "en": "serious",
+      "ru": "серьезность",
+      "weight": 0.35
+    },
+    {
+      "code": "1lkd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.15
+    },
+    {
+      "code": "1lka",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1tsbsu",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.35
+    },
+    {
+      "code": "1rssdrb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.25
+    },
+    {
+      "code": "1lsbssdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.55
+    },
+    {
+      "code": "1lubfu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.2
+    },
+    {
+      "code": "1tsbsb",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.2
+    },
+    {
+      "code": "1rsp",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.1
+    },
+    {
+      "code": "1tsbfu",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.25
+    },
+    {
+      "code": "1rkbfsdlb",
+      "zh": "害羞",
+      "en": "shy",
+      "ru": "смущение",
+      "weight": 0.4
+    },
+    {
+      "code": "1wubso",
+      "zh": "惊喜",
+      "en": "delight",
+      "ru": "восторг",
+      "weight": 0.3
+    },
+    {
+      "code": "1hkbsb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.25
+    },
+    {
+      "code": "1tfx",
+      "zh": "厌恶",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.8
+    },
+    {
+      "code": "1rsb",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.3
+    },
+    {
+      "code": "1rktuc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.6
+    },
+    {
+      "code": "1tubsa",
+      "zh": "意味深长",
+      "en": "smug",
+      "ru": "хитрость",
+      "weight": 0.45
+    },
+    {
+      "code": "1rub",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.1
+    },
+    {
+      "code": "1ruc",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.2
+    },
+    {
+      "code": "1luu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.1
+    },
+    {
+      "code": "1tst",
+      "zh": "可爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.5
+    },
+    {
+      "code": "1ektdc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.65
+    },
+    {
+      "code": "1lktdc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.65
+    },
+    {
+      "code": "1dstdc",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.75
+    },
+    {
+      "code": "1lfu",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.3
+    },
+    {
+      "code": "1dksdla",
+      "zh": "轻松",
+      "en": "relaxed",
+      "ru": "расслабленность",
+      "weight": 0.45
+    },
+    {
+      "code": "1wktsd",
+      "zh": "害怕",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.75
+    },
+    {
+      "code": "1wktsw",
+      "zh": "害怕",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.9
+    },
+    {
+      "code": "1lfd",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.3
+    },
+    {
+      "code": "1lssdrc",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1lssdrb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1lssdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1dkbssdlu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.3
+    },
+    {
+      "code": "1dubfa",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.35
+    },
+    {
+      "code": "1rkbfu",
+      "zh": "宠爱",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.3
+    },
+    {
+      "code": "1efo",
+      "zh": "不满",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.5
+    },
+    {
+      "code": "1eubfa",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1tubfa",
+      "zh": "得意",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.2
+    },
+    {
+      "code": "1ksbsa",
+      "zh": "眨眼",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.4
+    },
+    {
+      "code": "1kubfu",
+      "zh": "眨眼",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.4
+    },
+    {
+      "code": "1hkbfa",
+      "zh": "开心",
+      "en": "happy",
+      "ru": "радость",
+      "weight": 0.4
+    },
+    {
+      "code": "1ruu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.15
+    },
+    {
+      "code": "1lusdru",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1ektpc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.9
+    },
+    {
+      "code": "1ektud",
+      "zh": "伤心",
+      "en": "neutral",
+      "ru": "нейтрально",
+      "weight": 0.75
+    },
+    {
+      "code": "1esbfa",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.35
+    },
+    {
+      "code": "1hfsdld",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.95
+    },
+    {
+      "code": "1dkbfb",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.5
+    },
+    {
+      "code": "1hksdlu",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1eksdrd",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.1
+    },
+    {
+      "code": "1rusdla",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.15
+    },
+    {
+      "code": "1rkbsu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.3
+    },
+    {
+      "code": "1hkblsdlb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.45
+    },
+    {
+      "code": "1rta",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "1wusdld",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.25
+    },
+    {
+      "code": "1ektdsdla",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1rsd",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.1
+    },
+    {
+      "code": "1rusdlu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.1
+    },
+    {
+      "code": "1rtsdlc",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.1
+    },
+    {
+      "code": "1eksdra",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1rksdrb",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.3
+    },
+    {
+      "code": "1ekbssdla",
+      "zh": "尴尬",
+      "en": "awkward",
+      "ru": "неловкость",
+      "weight": 0.5
+    },
+    {
+      "code": "1essdlc",
+      "zh": "担心",
+      "en": "worry",
+      "ru": "беспокойство",
+      "weight": 0.05
+    },
+    {
+      "code": "1husdla",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.45
+    },
+    {
+      "code": "1rtb",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.05
+    },
+    {
+      "code": "1lublu",
+      "zh": "憧憬",
+      "en": "longing",
+      "ru": "нежность",
+      "weight": 0.25
+    },
+    {
+      "code": "1luc",
+      "zh": "思考",
+      "en": "thinking",
+      "ru": "задумчивость",
+      "weight": 0.1
+    },
+    {
+      "code": "1lta",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.3
+    },
+    {
+      "code": "1husdlb",
+      "zh": "微笑",
+      "en": "smile",
+      "ru": "улыбка",
+      "weight": 0.4
+    },
+    {
+      "code": "2eub",
+      "en": "smile, crossed arms, speaking",
+      "ru": "улыбка, скрещённые руки, речь",
+      "weight": 0.2,
+      "zh": "微笑"
+    }
+  ],
+  "default_sprite": "1eua"
+}

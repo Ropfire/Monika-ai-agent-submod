@@ -2891,7 +2891,7 @@ init 15 python:
             return False
         if not (hasattr(store, "mas_ai_has_inbox_item") and mas_ai_has_inbox_item()):
             return False
-        if renpy.get_screen("mas_input_screen") or renpy.get_screen("maica_input_screen") or renpy.get_screen("input"):
+        if renpy.get_screen("mas_input_screen") or renpy.get_screen("maica_input_screen") or renpy.get_screen("mas_ai_voice_input") or renpy.get_screen("input"):
             return False
         return not mas_inEVL("monika_ai_voice_inbox_event")
 

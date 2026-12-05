@@ -520,6 +520,16 @@ def _run_with_tray(agent: PCObserverAgent) -> None:  # pragma: no cover - GUI tr
                     from ctypes import wintypes
 
                     user32 = ctypes.windll.user32
+                    kernel32 = ctypes.windll.kernel32
+                    user32.GetForegroundWindow.restype = wintypes.HWND
+                    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+                    user32.IsWindowVisible.restype = wintypes.BOOL
+                    user32.IsIconic.argtypes = [wintypes.HWND]
+                    user32.IsIconic.restype = wintypes.BOOL
+                    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+                    kernel32.OpenProcess.restype = wintypes.HANDLE
+                    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
                     hwnd = user32.GetForegroundWindow()
                     if hwnd:
                         length = user32.GetWindowTextLengthW(hwnd)
@@ -529,38 +539,48 @@ def _run_with_tray(agent: PCObserverAgent) -> None:  # pragma: no cover - GUI tr
                         if "monika after story" in live_title:
                             return True
 
-                        cls_buf = ctypes.create_unicode_buffer(128)
-                        user32.GetClassNameW(hwnd, cls_buf, len(cls_buf))
-                        cls_name = (cls_buf.value or "").lower()
-
-                        proc_name = ""
                         pid = wintypes.DWORD(0)
                         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
                         if pid.value:
-                            hproc = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid.value)
+                            if agent.cfg.parent_pid and int(pid.value) == int(agent.cfg.parent_pid):
+                                return True
+                            hproc = kernel32.OpenProcess(0x1000, False, pid.value)
                             if hproc:
                                 try:
                                     pbuf = ctypes.create_unicode_buffer(512)
                                     psize = wintypes.DWORD(len(pbuf))
-                                    if ctypes.windll.kernel32.QueryFullProcessImageNameW(hproc, 0, pbuf, ctypes.byref(psize)):
+                                    if kernel32.QueryFullProcessImageNameW(hproc, 0, pbuf, ctypes.byref(psize)):
                                         proc_name = os.path.basename(pbuf.value).lower()
                                         if "ddlc" in proc_name:
                                             return True
                                 finally:
-                                    ctypes.windll.kernel32.CloseHandle(hproc)
+                                    kernel32.CloseHandle(hproc)
 
-                        # Если игрок переключил микрофон в трее (фокус на панели задач / рабочем столе / оверлее),
-                        # но само окно Monika After Story открыто и не свёрнуто — доставляем реплику в игру.
-                        is_tray_or_desktop = (
-                            cls_name in ("shell_traywnd", "shell_secondarytraywnd", "notifyiconoverflowwindow", "progman", "workerw", "#32768")
-                            or (proc_name == "explorer.exe" and not live_title)
-                            or proc_name == "pythonw.exe"
-                        )
-                        if is_tray_or_desktop:
-                            mas_hwnd = user32.FindWindowW(None, "Monika After Story")
-                            if mas_hwnd and user32.IsWindowVisible(mas_hwnd) and not user32.IsIconic(mas_hwnd):
-                                return True
-                        return False
+                    # Если окно Monika After Story открыто и не свёрнуто — отправляем черновик в текстовое поле игры,
+                    # даже если игрок в этот момент смотрел на другое окно или нажимал на трей.
+                    found_open = [False]
+                    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+                    def _enum_cb(whwnd, _lparam):
+                        if not user32.IsWindowVisible(whwnd) or user32.IsIconic(whwnd):
+                            return True
+                        tlen = user32.GetWindowTextLengthW(whwnd)
+                        if tlen > 0:
+                            tbuf = ctypes.create_unicode_buffer(tlen + 1)
+                            user32.GetWindowTextW(whwnd, tbuf, len(tbuf))
+                            if "monika after story" in (tbuf.value or "").lower():
+                                found_open[0] = True
+                                return False
+                        if agent.cfg.parent_pid:
+                            wpid = wintypes.DWORD(0)
+                            user32.GetWindowThreadProcessId(whwnd, ctypes.byref(wpid))
+                            if int(wpid.value) == int(agent.cfg.parent_pid):
+                                found_open[0] = True
+                                return False
+                        return True
+
+                    user32.EnumWindows(WNDENUMPROC(_enum_cb), 0)
+                    return bool(found_open[0])
                 except Exception:
                     pass
             win = getattr(agent, "last_window", None) or {}

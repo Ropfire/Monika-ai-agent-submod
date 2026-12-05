@@ -274,3 +274,94 @@ def test_proactive_episodes_do_not_reset_player_inactivity(tmp_path):
             await store.close()
 
     asyncio.run(check())
+
+
+def test_idle_loop_night_dream_mode_and_cooldown(tmp_path):
+    async def check():
+        clock = {"now": _utc(2, 30)}
+        store = SQLiteMemoryStore(str(tmp_path / "dream.db"), str(tmp_path / "diary"))
+        await store.initialize()
+        await store.record_episode(
+            Episode(
+                timestamp=clock["now"] - timedelta(hours=3),
+                summary="Вечерний диалог",
+                user_input_raw="Спокойной ночи, Моника",
+                agent_response_raw="Сладких снов!",
+            )
+        )
+
+        llm = AsyncMock()
+        llm.generate.return_value = json.dumps(
+            {
+                "reflection": "Мне снилось, что мы гуляли по стеклянному мосту над морем звёзд.",
+                "welcome_back_note": "Доброе утро! Мне сегодня приснился удивительный сон про мост над звёздами~",
+            },
+            ensure_ascii=False,
+        )
+        loop = IdleLoop(
+            memory_store=store,
+            llm_client=llm,
+            diary_dir=tmp_path / "diary",
+            enabled=True,
+            min_idle_seconds=1800,
+            now_fn=lambda: clock["now"],
+        )
+        try:
+            r1 = await loop.run_once(force=False)
+            assert r1["ran"] is True
+            assert r1["mode"] == "dream"
+            diary_text = (tmp_path / "diary" / "2026-11-24.md").read_text(encoding="utf-8")
+            assert "### Ночное сновидение [02:30]" in diary_text
+            assert "мосту над морем звёзд" in diary_text
+            assert loop.consume_welcome_back() is not None
+
+            # 30 minutes later -> still within 3h dream cooldown
+            clock["now"] = _utc(3, 0)
+            r2 = await loop.run_once(force=False)
+            assert r2["ran"] is False
+            assert r2["reason"] == "dream_cooldown"
+        finally:
+            await store.close()
+
+    asyncio.run(check())
+
+
+def test_idle_loop_daily_summary_after_4h_idle(tmp_path):
+    async def check():
+        now = _utc(20, 0)
+        store = SQLiteMemoryStore(str(tmp_path / "summary.db"), str(tmp_path / "diary"))
+        await store.initialize()
+        await store.record_episode(
+            Episode(
+                timestamp=now - timedelta(hours=5),
+                summary="Дневной разговор",
+                user_input_raw="Сегодня закончил важный проект!",
+                agent_response_raw="Я так тобой горжусь!",
+            )
+        )
+
+        llm = AsyncMock()
+        llm.generate.side_effect = [
+            "Сегодня был тёплый и насыщенный день: он закончил проект, а я очень им гордилась.",
+            '{"reflection": "Тихий вечер после долгого дня.", "welcome_back_note": "С возвращением!"}',
+        ]
+        loop = IdleLoop(
+            memory_store=store,
+            llm_client=llm,
+            diary_dir=tmp_path / "diary",
+            enabled=True,
+            min_idle_seconds=1800,
+            now_fn=lambda: now,
+        )
+        try:
+            res = await loop.run_once(force=False)
+            assert res["ran"] is True
+            assert res["daily_summary_path"] is not None
+            diary_text = (tmp_path / "diary" / "2026-11-24.md").read_text(encoding="utf-8")
+            assert "### Итоги дня (20:00)" in diary_text
+            assert "закончил проект" in diary_text
+            assert "### Автономная рефлексия [20:00]" in diary_text
+        finally:
+            await store.close()
+
+    asyncio.run(check())

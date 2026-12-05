@@ -176,7 +176,7 @@ async def test_registry_has_17_tools_and_enforces_diary_path_guard(tmp_path: Pat
             diary_dir=diary_dir,
         )
 
-        assert len(registry.names) == 17
+        assert len(registry.names) == 19
         proactive_specs = registry.specs(allowed_names=PROACTIVE_TOOL_NAMES)
         assert {s["function"]["name"] for s in proactive_specs} == PROACTIVE_TOOL_NAMES
         idle_specs = registry.specs(allowed_names=IDLE_TOOL_NAMES)

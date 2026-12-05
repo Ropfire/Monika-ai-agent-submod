@@ -1763,6 +1763,38 @@ screen maica_setting():
                     unhovered SetField(_tooltip, "value", _tooltip.default)
 
             hbox:
+                style_prefix "generic_fancy_check"
+                $ _mas_wait_batch = (getattr(persistent, "_mas_ai_tts_prefetch_mode", "all_blocking") == "all_blocking")
+                textbutton _(u"Ждать всю пачку озвучки перед ответом: [_mas_wait_batch]"):
+                    selected _mas_wait_batch
+                    action Function(mas_ai_cycle_tts_prefetch_mode)
+                    hovered SetField(_tooltip, "value", _(u"Показывать статус синтеза и ждать готовности всех реплик перед началом ответа Моники"))
+                    unhovered SetField(_tooltip, "value", _tooltip.default)
+
+            hbox:
+                style_prefix "generic_fancy_check"
+                textbutton _(u"Приватный режим зрения (скрыть экран): [persistent._mas_ai_vision_privacy]"):
+                    selected bool(getattr(persistent, "_mas_ai_vision_privacy", False))
+                    action Function(mas_ai_toggle_vision_privacy)
+                    hovered SetField(_tooltip, "value", _(u"Мгновенно отключает отправку скриншотов и скрывает экран от VLM"))
+                    unhovered SetField(_tooltip, "value", _tooltip.default)
+
+            hbox:
+                style_prefix "generic_fancy_check"
+                textbutton _(u"Автозапуск VLM с игрой: [persistent._mas_ai_autostart_vlm]"):
+                    selected bool(getattr(persistent, "_mas_ai_autostart_vlm", True))
+                    action Function(mas_ai_toggle_autostart_vlm)
+                    hovered SetField(_tooltip, "value", _(u"Автоматически запускает и закрывает наблюдатель VLM в трее вместе с игрой"))
+                    unhovered SetField(_tooltip, "value", _tooltip.default)
+
+            hbox:
+                style_prefix "maica_check"
+                textbutton _(u"Область захвата экрана: [persistent._mas_ai_vision_monitor_mode]"):
+                    action Function(mas_ai_cycle_vision_monitor)
+                    hovered SetField(_tooltip, "value", _(u"Переключение между основным монитором (primary) и всеми экранами (all)"))
+                    unhovered SetField(_tooltip, "value", _tooltip.default)
+
+            hbox:
                 style_prefix "maica_check"
                 textbutton _("Open Web Dashboard"):
                     action Function(mas_ai_open_dashboard)
@@ -1921,6 +1953,11 @@ screen maica_input_screen(prompt):
                 selected False
                 action Function(store.maica.paste_to_input, "maica_input_screen", "input")
 
+            if hasattr(store, "mas_ai_voice_toggle_in_input"):
+                textbutton (u"⏹ Стоп и отправить" if getattr(store, "_mas_ai_voice_recording", False) else u"🎙️ Голос"):
+                    selected bool(getattr(store, "_mas_ai_voice_recording", False))
+                    action Function(store.mas_ai_voice_toggle_in_input)
+
             if maica_topic_ready("mvista"):
                 textbutton renpy.substitute(_(u"Выбрать изображения | ")) + str(len(store._maica_selected_visuals)) + renpy.substitute(_(u" выбрано")):
                     selected False
@@ -1931,6 +1968,8 @@ screen maica_input_screen(prompt):
             spacing 30
 
             text prompt style "input_prompt"
+            if getattr(store, "_mas_ai_voice_status", u""):
+                text store._mas_ai_voice_status size 18 color "#ff9eb5" xalign 0.5
             input id "input"
 
 screen maica_input_information_screen(prompt):

@@ -6,6 +6,7 @@ import inspect
 import logging
 import os
 import re
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple, Union
@@ -128,6 +129,40 @@ def _parse_remind_args(
     return clean, None
 
 
+async def _wav_to_ogg_opus(wav_bytes: bytes) -> Optional[bytes]:
+    """Convert synthesized WAV bytes into OGG/Opus for Telegram sendVoice via ffmpeg."""
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin or not wav_bytes:
+        return None
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            ffmpeg_bin,
+            "-y",
+            "-loglevel",
+            "error",
+            "-i",
+            "pipe:0",
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "32k",
+            "-ar",
+            "24000",
+            "-f",
+            "ogg",
+            "pipe:1",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(input=wav_bytes), timeout=20.0)
+        if proc.returncode == 0 and stdout:
+            return stdout
+    except Exception as exc:
+        logger.debug("ffmpeg WAV->OGG conversion skipped: %s", exc)
+    return None
+
+
 class TelegramBridge:
     """
     Lightweight pure-httpx Telegram Bot API bridge for Monika AI Agent.
@@ -151,6 +186,7 @@ class TelegramBridge:
         reminder_store: Optional[Any] = None,
         voice_service: Optional[Any] = None,
         llm_client: Optional[Any] = None,
+        smarthome_service: Optional[Any] = None,
         diary_dir: Optional[Union[str, Path]] = None,
         poll_timeout: int = 25,
         poll_interval: float = 1.0,
@@ -165,6 +201,7 @@ class TelegramBridge:
         self.reminder_store = reminder_store
         self.voice_service = voice_service
         self.llm_client = llm_client or getattr(agent_loop, "llm", None)
+        self.smarthome_service = smarthome_service
 
         resolved_diary = diary_dir or getattr(memory_store, "diary_dir", None) or Path("memory_diary")
         self.diary_dir = Path(resolved_diary).resolve().absolute()
@@ -268,6 +305,47 @@ class TelegramBridge:
             )
             results.append(res)
         return results
+
+    async def _download_telegram_file(self, file_id: str) -> Tuple[bytes, str]:
+        """Resolve Telegram file_id via getFile and download raw bytes."""
+        info = await self.api_call("getFile", {"file_id": file_id})
+        file_path = str((info.get("result") or {}).get("file_path") or "").strip().lstrip("/")
+        if not file_path:
+            raise RuntimeError("Telegram getFile returned empty file_path")
+        url = f"{self.api_base_url}/file/bot{self._token}/{file_path}"
+        client = self._get_client()
+        try:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            return resp.content, Path(file_path).name or "voice.ogg"
+        except Exception as exc:
+            safe_err = self._sanitize_error(str(exc))
+            self._last_error = safe_err
+            raise RuntimeError(f"Telegram file download error: {safe_err}") from None
+
+    async def send_voice(self, chat_id: int, ogg_bytes: bytes, *, filename: str = "reply.ogg") -> Dict[str, Any]:
+        """Upload OGG/Opus voice message to Telegram sendVoice."""
+        if not self._token:
+            raise RuntimeError("MONIKA_TELEGRAM_TOKEN is not configured")
+        url = f"{self.api_base_url}/bot{self._token}/sendVoice"
+        client = self._get_client()
+        try:
+            resp = await client.post(
+                url,
+                data={"chat_id": str(chat_id)},
+                files={"voice": (filename, ogg_bytes, "audio/ogg")},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as exc:
+            safe_err = self._sanitize_error(str(exc))
+            self._last_error = safe_err
+            raise RuntimeError(f"Telegram API error (sendVoice): {safe_err}") from None
+        if not isinstance(data, dict) or not data.get("ok"):
+            desc = self._sanitize_error(str(data.get("description") if isinstance(data, dict) else data))
+            self._last_error = desc
+            raise RuntimeError(f"Telegram API rejected sendVoice: {desc}")
+        return data
 
     # --- lifecycle -----------------------------------------------------
 
@@ -405,6 +483,32 @@ class TelegramBridge:
             return {"handled": False, "reason": "invalid_chat_id"}
 
         text = (message.get("text") or "").strip()
+        voice_obj = message.get("voice") or message.get("audio")
+        is_voice_turn = False
+        if not text and isinstance(voice_obj, dict) and voice_obj.get("file_id"):
+            if self.voice_service is None:
+                await self.send_message(chat_id, "Голосовая подсистема сейчас недоступна.")
+                return {"handled": True, "reason": "voice_unavailable"}
+            file_size = int(voice_obj.get("file_size") or 0)
+            max_stt_bytes = int(getattr(self.voice_service, "max_stt_bytes", 10_000_000))
+            if file_size > max_stt_bytes:
+                await self.send_message(chat_id, "Голосовое сообщение слишком большое для распознавания.")
+                return {"handled": True, "reason": "voice_too_large"}
+            try:
+                audio_bytes, fname = await self._download_telegram_file(str(voice_obj["file_id"]))
+                tr = await self.voice_service.transcribe(audio_bytes=audio_bytes, filename=fname, language="ru")
+                text = str((tr or {}).get("text") or "").strip()
+                is_voice_turn = True
+            except Exception as exc:
+                safe_err = self._sanitize_error(str(exc))
+                logger.warning("Telegram voice transcription failed: %s", safe_err)
+                await self.send_message(chat_id, "Не получилось разобрать голосовое сообщение — попробуй, пожалуйста, ещё раз.")
+                return {"handled": True, "reason": "voice_transcribe_failed", "error": safe_err}
+
+            if not text:
+                await self.send_message(chat_id, "Кажется, в голосовом сообщении была тишина.")
+                return {"handled": True, "reason": "empty_voice_transcript"}
+
         if not text:
             return {"handled": False, "reason": "no_text"}
 
@@ -428,13 +532,34 @@ class TelegramBridge:
             )
             reply_text = (result or {}).get("response") or "..."
             await self.send_message(chat_id, reply_text)
+            voice_sent = False
+            if is_voice_turn and self.voice_service is not None and not getattr(self.voice_service, "silent_mode", True):
+                try:
+                    emotion = str((result or {}).get("emotion") or "smile")
+                    wav_bytes = await self.voice_service.synthesize(reply_text, emotion=emotion)
+                    ogg_bytes = await _wav_to_ogg_opus(wav_bytes)
+                    if ogg_bytes:
+                        await self.send_voice(chat_id, ogg_bytes)
+                        voice_sent = True
+                except Exception as exc:
+                    logger.debug("Telegram sendVoice skipped: %s", self._sanitize_error(str(exc)))
             try:
                 from backend.security.action_log import log_action
 
-                log_action("telegram", "telegram.message", actor="telegram", details={"user_id": sender_id, "in_len": len(text), "reply_len": len(reply_text)})
+                log_action(
+                    "telegram",
+                    "telegram.voice" if is_voice_turn else "telegram.message",
+                    actor="telegram",
+                    details={"user_id": sender_id, "in_len": len(text), "reply_len": len(reply_text), "voice_sent": voice_sent},
+                )
             except Exception:
                 pass
-            return {"handled": True, "command": None, "reply": reply_text}
+            out: Dict[str, Any] = {"handled": True, "command": None, "reply": reply_text}
+            if is_voice_turn:
+                out["is_voice"] = True
+                out["transcript"] = text
+                out["voice_sent"] = voice_sent
+            return out
         except Exception as exc:
             safe_err = self._sanitize_error(str(exc))
             self._last_error = safe_err
@@ -461,6 +586,8 @@ class TelegramBridge:
             return await self._cmd_reminders(), "/reminders"
         if cmd == "/silent":
             return await self._cmd_silent(), "/silent"
+        if cmd == "/home":
+            return await self._cmd_home(), "/home"
 
         return (
             "Я пока не знаю такую команду. Попробуй:\n"
@@ -470,7 +597,8 @@ class TelegramBridge:
             "/diary — последние записи дневника\n"
             "/remind <текст> — создать напоминание\n"
             "/reminders — список активных напоминаний\n"
-            "/silent — переключить тихий режим озвучки"
+            "/silent — переключить тихий режим озвучки\n"
+            "/home — состояние умного дома (Home Assistant)"
         ), cmd
 
     async def _cmd_start(self) -> str:
@@ -491,7 +619,8 @@ class TelegramBridge:
             "• /diary — последние записи из дневника\n"
             "• /remind <текст> — запомнить напоминание\n"
             "• /reminders — активные напоминания\n"
-            "• /silent — переключить тихий режим голоса"
+            "• /silent — переключить тихий режим голоса\n"
+            "• /home — состояние умного дома"
         )
 
     async def _cmd_status(self) -> str:
@@ -637,6 +766,29 @@ class TelegramBridge:
         if new_state:
             return "🔇 Тихий режим включён — озвучка временно отключена."
         return "🔊 Тихий режим выключен — озвучка снова активна."
+
+    async def _cmd_home(self) -> str:
+        sh = self.smarthome_service
+        if sh is None or not getattr(sh, "enabled", False):
+            return "Интеграция с Home Assistant сейчас не активна."
+        block = sh.prompt_block() if hasattr(sh, "prompt_block") else ""
+        if block:
+            return "🏠 Сводка умного дома:\n\n" + block
+        st = sh.status() if hasattr(sh, "status") else {}
+        return f"🏠 Home Assistant подключён ({st.get('ha_url', '')}), видимых сущностей: {st.get('visible_entities', 0)}."
+
+    async def send_proactive_message(self, text: str) -> int:
+        """Deliver a proactive message (e.g., Home Assistant event) to authorized Telegram users."""
+        if not self.is_configured() or not (text or "").strip():
+            return 0
+        delivered = 0
+        for user_id in sorted(self.allowed_users):
+            try:
+                await self.send_message(user_id, text)
+                delivered += 1
+            except Exception as exc:
+                logger.warning("Proactive Telegram delivery failed for %s: %s", user_id, self._sanitize_error(str(exc)))
+        return delivered
 
     # --- proactive due reminder push -----------------------------------
 

@@ -697,6 +697,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                     <input type="text" id="chat-input" placeholder="Напиши Монике сообщение..." style="flex: 1; min-width: 220px;" onkeydown="if(event.key==='Enter') sendChatMessage()">
                     <button type="button" class="btn btn-rose" onclick="sendChatMessage()" id="chat-btn">Отправить 🌸</button>
                 </div>
+                <div class="row" style="margin-top: 10px; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px;">
+                    <button type="button" class="btn btn-info btn-sm" id="vc-connect-btn" onclick="toggleVoiceCall()">📞 Звонок</button>
+                    <button type="button" class="btn btn-rose btn-sm" id="vc-rec-btn" onclick="toggleVoiceCallRecord()" disabled>🎙️ Запись</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="vc-interrupt-btn" onclick="interruptVoiceCall()" disabled>⏹ Перебить</button>
+                    <canvas id="vc-wave-canvas" width="150" height="28" style="display:none;border-radius:6px;background:rgba(255,105,180,0.08);border:1px solid rgba(255,140,175,0.22);"></canvas>
+                    <span class="badge" id="vc-state-badge">Звонок: выкл</span>
+                    <span class="mono" style="font-size: 0.78rem; color: var(--muted);" id="vc-last-meta"></span>
+                </div>
             </div>
 
             <div class="grid-2">
@@ -777,9 +785,21 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <option value="preference">preference</option>
                         <option value="rule">rule</option>
                         <option value="milestone">milestone</option>
+                        <option value="intent">intent (цели)</option>
+                        <option value="procedural">procedural (привычки)</option>
                         <option value="todo">todo</option>
                         <option value="topic_ref">topic_ref</option>
                     </select>
+                    <select id="fact-search-scope" onchange="loadFacts()">
+                        <option value="">Все скоупы</option>
+                        <option value="user">user (Игрок)</option>
+                        <option value="agent">agent (Моника)</option>
+                        <option value="session">session (Сессия)</option>
+                    </select>
+                    <label class="toggle-label" style="font-size: 0.85rem;">
+                        <input type="checkbox" id="fact-include-history" onchange="loadFacts()">
+                        <span>История</span>
+                    </label>
                     <select id="fact-search-limit" onchange="loadFacts()">
                         <option value="25">25</option>
                         <option value="50" selected>50</option>
@@ -787,7 +807,9 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                     </select>
                     <button type="button" class="btn" onclick="loadFacts()">Найти</button>
                     <button type="button" class="btn btn-ghost" onclick="resetFactSearch()">Сброс</button>
+                    <button type="button" class="btn btn-info" onclick="previewDeduplicateFacts()">🧹 Найти дубли (Preview)</button>
                 </div>
+                <div id="dedup-preview-box" style="display:none; margin-bottom: 12px;" class="bench-box"></div>
                 <div id="facts-count-hint" class="muted-empty" style="margin-bottom: 8px;"></div>
                 <div id="facts-list"><div class="muted-empty">Нажми «Найти» или открой вкладку для загрузки фактов...</div></div>
             </div>
@@ -802,8 +824,15 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                             <option value="preference">preference (предпочтение)</option>
                             <option value="rule">rule (правило)</option>
                             <option value="milestone">milestone (веха)</option>
+                            <option value="intent">intent (цель/план)</option>
+                            <option value="procedural">procedural (привычка)</option>
                             <option value="todo">todo (задача)</option>
                             <option value="topic_ref">topic_ref (тема)</option>
+                        </select>
+                        <select id="new-fact-scope">
+                            <option value="user" selected>user (об игроке)</option>
+                            <option value="agent">agent (о Монике)</option>
+                            <option value="session">session (на сегодня)</option>
                         </select>
                         <input type="text" id="new-fact-category" value="general" placeholder="Категория (general, preferences...)" style="width: 210px;">
                         <label class="toggle-label">
@@ -868,6 +897,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <li><span class="kv-key">Заголовок окна</span><span class="kv-val" id="p-title">—</span></li>
                         <li><span class="kv-key">Медиа</span><span class="kv-val" id="p-media">—</span></li>
                         <li><span class="kv-key">CPU / RAM</span><span class="kv-val" id="p-load">—</span></li>
+                        <li><span class="kv-key">GPU / Steam</span><span class="kv-val" id="p-gpu-steam">—</span></li>
+                        <li><span class="kv-key">Dwell / UIA</span><span class="kv-val" id="p-dwell-uia">—</span></li>
                         <li><span class="kv-key">Питание</span><span class="kv-val" id="p-battery">—</span></li>
                     </ul>
                 </div>
@@ -932,6 +963,125 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
             <div class="card">
                 <h2>
+                    <span>🎙️ STT-каскад, модели и Wake-Word</span>
+                    <span class="row" style="gap: 8px;">
+                        <input type="text" id="stt-wake-word-input" placeholder="моника" style="width: 140px;" title="Слово активации (Wake-Word)">
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="saveWakeWord()">Сохранить слово</button>
+                        <button type="button" class="btn btn-info btn-sm" onclick="loadSttProviders()">🔄 Обновить</button>
+                    </span>
+                </h2>
+                <div id="stt-providers-list" style="margin-bottom: 12px; font-size: 0.86rem;">Загрузка STT-провайдеров...</div>
+                <details>
+                    <summary style="cursor: pointer; font-size: 0.86rem; color: var(--accent);">➕ Добавить / изменить STT-провайдер</summary>
+                    <div class="grid-3" style="margin-top: 10px; gap: 8px;">
+                        <input type="text" id="stt-f-id" placeholder="ID (напр. custom_whisper)">
+                        <input type="text" id="stt-f-name" placeholder="Название">
+                        <select id="stt-f-kind">
+                            <option value="openai_http">openai_http (HTTP / GigaAM / Whisper)</option>
+                            <option value="salute">salute (Сбер SaluteSpeech)</option>
+                            <option value="faster_whisper">faster_whisper (локально)</option>
+                        </select>
+                        <input type="text" id="stt-f-url" placeholder="Endpoint URL (адрес сервера STT)">
+                        <input type="text" id="stt-f-model" placeholder="Модель (gigaam-v2)" value="gigaam-v2">
+                        <input type="password" id="stt-f-key" placeholder="API ключ / Base64 Auth">
+                        <input type="number" id="stt-f-prio" placeholder="Приоритет" value="25" min="1" max="999">
+                        <label class="row" style="gap: 6px; font-size: 0.84rem;">
+                            <input type="checkbox" id="stt-f-enabled" checked> Включён
+                        </label>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveSttProvider()">💾 Сохранить провайдер</button>
+                    </div>
+                </details>
+            </div>
+
+            <div class="card">
+                <h2>
+                    <span>👁️‍🗨️ Зрение (VLM), PC Observer и Сессии активности</span>
+                    <span class="row">
+                        <span class="badge" id="vision-status-badge">VLM: —</span>
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-vision-glance" onclick="requestVisionGlance()">📸 Запросить взгляд на экран</button>
+                    </span>
+                </h2>
+                <div class="grid-2">
+                    <div>
+                        <div class="row" style="gap: 14px; margin-bottom: 10px;">
+                            <label class="row" style="gap: 6px; cursor: pointer;">
+                                <input type="checkbox" id="vlm-allow-toggle" onchange="toggleVisionFlag('allow_screenshots', this.checked)">
+                                <span>Разрешить VLM-скриншоты</span>
+                            </label>
+                            <label class="row" style="gap: 6px; cursor: pointer;">
+                                <input type="checkbox" id="vlm-privacy-toggle" onchange="toggleVisionFlag('privacy_mode', this.checked)">
+                                <span>Приватный режим (Privacy)</span>
+                            </label>
+                            <label class="row" style="gap: 6px; cursor: pointer;">
+                                <input type="checkbox" id="vlm-saveframes-toggle" onchange="toggleVisionFlag('save_frames', this.checked)">
+                                <span>Хранить кадры на сервере</span>
+                            </label>
+                        </div>
+                        <div class="row" style="gap: 8px; margin-bottom: 10px;">
+                            <label style="font-size: 0.82rem; color: var(--muted);">Пауза комм. (сек):
+                                <input type="number" id="vlm-cooldown-input" min="0" max="7200" step="30" style="width: 82px;">
+                            </label>
+                            <label style="font-size: 0.82rem; color: var(--muted);">Игры (сек):
+                                <input type="number" id="vlm-game-iv-input" min="30" max="1800" step="30" style="width: 74px;">
+                            </label>
+                            <label style="font-size: 0.82rem; color: var(--muted);">Работа (сек):
+                                <input type="number" id="vlm-work-iv-input" min="60" max="3600" step="60" style="width: 78px;">
+                            </label>
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="saveVisionSettings()">💾 Применить</button>
+                        </div>
+                        <ul class="kv-list">
+                            <li><span class="kv-key">Модель VLM</span><span class="kv-val mono" id="vlm-model-info">—</span></li>
+                            <li><span class="kv-key">Последний кадр</span><span class="kv-val" id="vlm-last-summary">Пока нет снимков</span></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.86rem; color: #f0abfc; margin-bottom: 6px;">⏱️ Текущая и недавние сессии за ПК</div>
+                        <div id="activity-active-session" class="muted-empty" style="margin-bottom: 8px;">Нет активной сессии</div>
+                        <div id="activity-recent-list" style="font-size: 0.82rem; color: var(--muted); max-height: 150px; overflow-y: auto;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>
+                    <span>🏠 Умный дом (Home Assistant)</span>
+                    <span class="row">
+                        <span class="badge" id="ha-status-badge">HA: не настроен</span>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="syncSmartHome()">🔄 Синхронизировать с HA</button>
+                    </span>
+                </h2>
+                <div class="grid-2">
+                    <div>
+                        <div class="row" style="gap: 10px; margin-bottom: 8px;">
+                            <label class="row" style="gap: 6px; cursor: pointer;">
+                                <input type="checkbox" id="ha-enabled-toggle">
+                                <span>Включить HA</span>
+                            </label>
+                            <label class="row" style="gap: 6px; cursor: pointer;">
+                                <input type="checkbox" id="ha-cameras-toggle">
+                                <span>Камеры (opt-in)</span>
+                            </label>
+                        </div>
+                        <div class="row" style="gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
+                            <input type="text" id="ha-url-input" placeholder="Адрес Home Assistant (порт 8123)" style="width: 215px;">
+                            <input type="password" id="ha-token-input" placeholder="Новый токен HA (опционально)" style="width: 215px;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="saveSmartHomeConfig()">💾 Сохранить и переподключить</button>
+                        </div>
+                        <ul class="kv-list">
+                            <li><span class="kv-key">Политика доступа</span><span class="kv-val" id="ha-policy-info">—</span></li>
+                            <li><span class="kv-key">Устройства</span><span class="kv-val" id="ha-entities-count">—</span></li>
+                            <li><span class="kv-key">Последние события</span><span class="kv-val" id="ha-last-events">—</span></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.86rem; color: #f0abfc; margin-bottom: 6px;">🔌 Доступные сущности и права</div>
+                        <div id="ha-entities-list" style="font-size: 0.82rem; color: var(--muted); max-height: 170px; overflow-y: auto;">Нет загруженных устройств</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>
                     <span>📋 Полный журнал всех действий (actions.log)</span>
                     <span class="row">
                         <input type="text" id="actions-filter-text" placeholder="Поиск по действию/деталям..." oninput="loadActionLog()" style="width: 210px;">
@@ -947,6 +1097,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                             <option value="idle">idle</option>
                             <option value="perception">perception</option>
                             <option value="vision">vision</option>
+                            <option value="smarthome">smarthome</option>
                             <option value="voice">voice</option>
                             <option value="telegram">telegram</option>
                             <option value="ws">ws</option>
@@ -1229,9 +1380,110 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                     const cpu = typeof p.cpu_percent === 'number' ? p.cpu_percent.toFixed(0) + '%' : '—';
                     const ram = typeof p.memory_percent === 'number' ? p.memory_percent.toFixed(0) + '%' : '—';
                     document.getElementById('p-load').textContent = cpu + ' / ' + ram;
+                    const gpuEl = document.getElementById('p-gpu-steam');
+                    if (gpuEl) {
+                        const gpuStr = p.gpu && typeof p.gpu.util_percent === 'number' ? ('GPU ' + Math.round(p.gpu.util_percent) + '%') : 'GPU —';
+                        const stStr = p.steam_game_name ? ('Steam: ' + p.steam_game_name) : (p.steam_app_id ? ('Steam #' + p.steam_app_id) : 'Steam —');
+                        gpuEl.textContent = gpuStr + ' | ' + stStr;
+                    }
+                    const dwellEl = document.getElementById('p-dwell-uia');
+                    if (dwellEl) {
+                        const dState = (ov.perception.dwell && ov.perception.dwell.state) ? ov.perception.dwell.state : '—';
+                        const uiaObj = p.uia || {};
+                        const uiaStr = uiaObj.browser_domain || uiaObj.ide_project || uiaObj.ide_file || '—';
+                        dwellEl.textContent = dState + ' · ' + uiaStr;
+                    }
                     document.getElementById('p-battery').textContent = typeof p.battery_percent === 'number'
                         ? (Math.round(p.battery_percent) + '% (' + (p.on_ac_power ? 'сеть' : 'батарея') + ')')
                         : '—';
+                }
+
+                // Vision & Activity Sessions card
+                if (ov.vision) {
+                    const v = ov.vision;
+                    const badge = document.getElementById('vision-status-badge');
+                    if (badge) {
+                        if (v.privacy_mode) {
+                            badge.textContent = '🔒 Приватный режим';
+                            badge.className = 'badge badge-warn';
+                        } else if (v.active) {
+                            badge.textContent = '👁️ VLM активен';
+                            badge.className = 'badge badge-ok';
+                        } else {
+                            badge.textContent = 'VLM выключен';
+                            badge.className = 'badge';
+                        }
+                    }
+                    const allowCb = document.getElementById('vlm-allow-toggle');
+                    const privCb = document.getElementById('vlm-privacy-toggle');
+                    const saveCb = document.getElementById('vlm-saveframes-toggle');
+                    if (allowCb) allowCb.checked = Boolean(v.enabled);
+                    if (privCb) privCb.checked = Boolean(v.privacy_mode);
+                    if (saveCb) saveCb.checked = Boolean(v.save_frames);
+
+                    const cdInput = document.getElementById('vlm-cooldown-input');
+                    const gInput = document.getElementById('vlm-game-iv-input');
+                    const wInput = document.getElementById('vlm-work-iv-input');
+                    if (cdInput && document.activeElement !== cdInput && v.proactive_cooldown_seconds !== undefined) {
+                        cdInput.value = String(v.proactive_cooldown_seconds);
+                    }
+                    if (gInput && document.activeElement !== gInput && v.game_interval_seconds !== undefined) {
+                        gInput.value = String(v.game_interval_seconds);
+                    }
+                    if (wInput && document.activeElement !== wInput && v.work_interval_seconds !== undefined) {
+                        wInput.value = String(v.work_interval_seconds);
+                    }
+                    const modInfo = document.getElementById('vlm-model-info');
+                    if (modInfo) {
+                        modInfo.textContent = (v.last_model_used || v.vision_model || '—')
+                            + (v.vision_fallback_model ? ' (резерв: ' + v.vision_fallback_model + ')' : '');
+                    }
+                    const sumEl = document.getElementById('vlm-last-summary');
+                    if (sumEl) {
+                        sumEl.textContent = v.last_summary
+                            ? (v.last_summary + (v.last_updated ? ' [' + String(v.last_updated).slice(11, 19) + ']' : ''))
+                            : (v.privacy_mode ? 'Скрыто (Приватный режим)' : 'Пока нет снимков');
+                    }
+                }
+
+                if (ov.activity_sessions) {
+                    const actEl = document.getElementById('activity-active-session');
+                    const listEl = document.getElementById('activity-recent-list');
+                    const cur = ov.activity_sessions.active_session;
+                    if (actEl) {
+                        if (cur) {
+                            const notes = Array.isArray(cur.vision_notes) ? cur.vision_notes : [];
+                            const uia = Array.isArray(cur.uia_highlights) ? cur.uia_highlights : [];
+                            actEl.className = '';
+                            actEl.innerHTML = `<b>${escapeHtml(cur.display_name || '—')}</b> `
+                                + `<span class="badge">${escapeHtml(cur.kind || 'unknown')}</span> `
+                                + `<span>${escapeHtml(String(cur.active_minutes || 0))} мин · ${escapeHtml(cur.state || '')}</span>`
+                                + (uia.length ? `<div style="margin-top:4px;font-size:0.8rem;color:var(--muted);">UIA: ${escapeHtml(uia[uia.length - 1])}</div>` : '')
+                                + (notes.length ? `<div style="margin-top:3px;font-size:0.8rem;">VLM: ${escapeHtml(notes[notes.length - 1].summary || '')}</div>` : '');
+                        } else {
+                            actEl.className = 'muted-empty';
+                            actEl.textContent = 'Нет активной сессии';
+                        }
+                    }
+                    if (listEl) {
+                        const rows = (ov.activity_sessions.recent_completed && ov.activity_sessions.recent_completed.length)
+                            ? ov.activity_sessions.recent_completed
+                            : (ov.activity_sessions.persisted_sessions || []);
+                        if (!rows.length) {
+                            listEl.innerHTML = '<div class="muted-empty">Завершённых длинных сессий пока нет</div>';
+                        } else {
+                            listEl.innerHTML = rows.slice(0, 6).map(r => {
+                                const mins = Math.max(1, Math.round((r.duration_seconds || 0) / 60));
+                                return `<div style="padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">`
+                                    + `<b>${escapeHtml(r.display_name || '—')}</b> (${mins} мин) — ${escapeHtml(String(r.summary || '').slice(0, 140))}`
+                                    + `</div>`;
+                            }).join('');
+                        }
+                    }
+                }
+
+                if (ov.smarthome) {
+                    renderSmartHomeState(ov.smarthome);
                 }
 
                 // Idle card
@@ -1391,10 +1643,275 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             }
         }
 
+        // --- Web Voice Call & Barge-In ---
+        let vcSocket = null;
+        let vcState = 'OFF';
+        let vcMediaRecorder = null;
+        let vcChunks = [];
+        let vcStream = null;
+        let vcAudioQueue = [];
+        let vcCurrentAudio = null;
+        let vcPlaying = false;
+        let vcActiveSpeechId = null;
+        let vcWaveRaf = null;
+        let vcAudioCtx = null;
+        let vcAnalyser = null;
+
+        function stopVcWaveAnim() {
+            if (vcWaveRaf) {
+                cancelAnimationFrame(vcWaveRaf);
+                vcWaveRaf = null;
+            }
+            if (vcAudioCtx) {
+                try { vcAudioCtx.close(); } catch (_) {}
+                vcAudioCtx = null;
+                vcAnalyser = null;
+            }
+            const cv = document.getElementById('vc-wave-canvas');
+            if (cv) cv.style.display = 'none';
+        }
+
+        function startVcWaveAnim(stream) {
+            const cv = document.getElementById('vc-wave-canvas');
+            if (!cv) return;
+            cv.style.display = 'inline-block';
+            const ctx = cv.getContext('2d');
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx && stream) {
+                    vcAudioCtx = new AudioCtx();
+                    vcAnalyser = vcAudioCtx.createAnalyser();
+                    vcAnalyser.fftSize = 64;
+                    vcAudioCtx.createMediaStreamSource(stream).connect(vcAnalyser);
+                }
+            } catch (_) {}
+            const bins = vcAnalyser ? new Uint8Array(vcAnalyser.frequencyBinCount) : null;
+            const draw = () => {
+                ctx.clearRect(0, 0, cv.width, cv.height);
+                const bars = 16;
+                const gap = 3;
+                const bw = Math.floor((cv.width - gap * (bars + 1)) / bars);
+                if (vcAnalyser && bins) vcAnalyser.getByteFrequencyData(bins);
+                const now = performance.now() * 0.006;
+                for (let i = 0; i < bars; i++) {
+                    const v = (bins && bins[i % bins.length]) ? (bins[i % bins.length] / 255.0) : (0.25 + 0.2 * Math.sin(now + i * 0.6));
+                    const bh = Math.max(4, Math.min(cv.height - 4, Math.round(4 + v * (cv.height - 6))));
+                    const x = gap + i * (bw + gap);
+                    const y = Math.round((cv.height - bh) / 2);
+                    ctx.fillStyle = (i % 2 === 0) ? '#fb7185' : '#fda4af';
+                    ctx.fillRect(x, y, bw, bh);
+                }
+                vcWaveRaf = requestAnimationFrame(draw);
+            };
+            if (vcWaveRaf) cancelAnimationFrame(vcWaveRaf);
+            draw();
+        }
+
+        function updateVoiceCallUi() {
+            const connBtn = document.getElementById('vc-connect-btn');
+            const recBtn = document.getElementById('vc-rec-btn');
+            const intBtn = document.getElementById('vc-interrupt-btn');
+            const badge = document.getElementById('vc-state-badge');
+            const connected = Boolean(vcSocket && vcSocket.readyState === WebSocket.OPEN);
+            if (connBtn) connBtn.textContent = connected ? '🔴 Завершить звонок' : '📞 Звонок';
+            if (recBtn) {
+                recBtn.disabled = !connected;
+                const recording = Boolean(vcMediaRecorder && vcMediaRecorder.state === 'recording');
+                recBtn.textContent = recording ? '⏹ Отправить голос' : '🎙️ Запись';
+            }
+            if (intBtn) {
+                intBtn.disabled = !(connected && (vcState === 'THINKING' || vcState === 'SPEAKING' || vcPlaying));
+            }
+            if (badge) {
+                badge.textContent = connected ? ('Звонок: ' + vcState) : 'Звонок: выкл';
+                badge.className = 'badge ' + (vcState === 'SPEAKING' ? 'badge-ok' : (vcState === 'THINKING' ? 'badge-warn' : ''));
+            }
+        }
+
+        function stopVoiceCallAudioPlayback() {
+            vcAudioQueue = [];
+            vcPlaying = false;
+            if (vcCurrentAudio) {
+                try {
+                    vcCurrentAudio.pause();
+                    vcCurrentAudio.src = '';
+                } catch (_) {}
+                vcCurrentAudio = null;
+            }
+            updateVoiceCallUi();
+        }
+
+        async function drainVoiceCallAudioQueue() {
+            if (vcPlaying || !vcAudioQueue.length) return;
+            vcPlaying = true;
+            updateVoiceCallUi();
+            while (vcAudioQueue.length > 0) {
+                const item = vcAudioQueue.shift();
+                if (!item || (vcActiveSpeechId && item.speechId && item.speechId !== vcActiveSpeechId)) continue;
+                try {
+                    const resp = await apiFetch('/api/voice/clip/' + encodeURIComponent(item.audioId));
+                    if (!resp.ok) continue;
+                    const blob = await resp.blob();
+                    const url = URL.createObjectURL(blob);
+                    await new Promise((resolve) => {
+                        const audio = new Audio(url);
+                        vcCurrentAudio = audio;
+                        audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
+                        audio.onerror = () => { URL.revokeObjectURL(url); resolve(); };
+                        audio.play().catch(() => { URL.revokeObjectURL(url); resolve(); });
+                    });
+                } catch (_) {}
+            }
+            vcCurrentAudio = null;
+            vcPlaying = false;
+            updateVoiceCallUi();
+        }
+
+        function appendVoiceCallBubble(role, text, metaText) {
+            const chatBox = document.getElementById('chat-messages');
+            if (!chatBox) return;
+            const wrap = document.createElement('div');
+            wrap.className = role === 'user' ? 'chat-msg-user' : 'chat-msg-monika';
+            const bubble = document.createElement('div');
+            bubble.className = role === 'user' ? 'chat-bubble-user' : 'chat-bubble-monika';
+            if (metaText) {
+                const m = document.createElement('div');
+                m.className = 'chat-meta';
+                m.textContent = metaText;
+                bubble.appendChild(m);
+            }
+            const body = document.createElement('div');
+            body.innerHTML = (role === 'user' ? `<b>${escapeHtml(PLAYER_NAME)} (голос):</b> ` : '<b>Моника (звонок):</b> ') + escapeHtml(text);
+            bubble.appendChild(body);
+            wrap.appendChild(bubble);
+            chatBox.appendChild(wrap);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function toggleVoiceCall() {
+            if (vcSocket && (vcSocket.readyState === WebSocket.OPEN || vcSocket.readyState === WebSocket.CONNECTING)) {
+                stopVoiceCallAudioPlayback();
+                vcSocket.close();
+                vcSocket = null;
+                vcState = 'OFF';
+                updateVoiceCallUi();
+                return;
+            }
+            const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+            vcSocket = new WebSocket(proto + window.location.host + '/ws/voice-call');
+            vcState = 'CONNECTING';
+            updateVoiceCallUi();
+
+            vcSocket.onmessage = (ev) => {
+                let msg = null;
+                try { msg = JSON.parse(ev.data); } catch (_) { return; }
+                if (!msg) return;
+                if (msg.speech_id) vcActiveSpeechId = msg.speech_id;
+                if (msg.state) vcState = msg.state;
+
+                if (msg.type === 'ready') {
+                    vcState = msg.state || 'IDLE';
+                    showToast('Голосовой звонок подключён 📞');
+                } else if (msg.type === 'transcript') {
+                    appendVoiceCallBubble('user', msg.text || '', `STT: ${msg.tier || 'auto'}${msg.latency_ms ? ' · ' + msg.latency_ms + ' ms' : ''}`);
+                    const metaEl = document.getElementById('vc-last-meta');
+                    if (metaEl) metaEl.textContent = `STT ${msg.tier || ''}: ${msg.latency_ms || '—'} ms`;
+                } else if (msg.type === 'interrupted') {
+                    stopVoiceCallAudioPlayback();
+                    vcState = msg.state || 'LISTENING';
+                } else if (msg.type === 'assistant_segment') {
+                    appendVoiceCallBubble('monika', msg.text || '', `[${msg.expression || '1eua'}]`);
+                    if (msg.audio_id) {
+                        vcAudioQueue.push({ audioId: msg.audio_id, speechId: msg.speech_id });
+                        drainVoiceCallAudioQueue();
+                    }
+                } else if (msg.type === 'assistant_done') {
+                    vcState = 'IDLE';
+                } else if (msg.type === 'error') {
+                    showToast('Voice Call: ' + (msg.detail || 'ошибка'), true);
+                }
+                updateVoiceCallUi();
+            };
+            vcSocket.onclose = () => {
+                stopVoiceCallAudioPlayback();
+                vcSocket = null;
+                vcState = 'OFF';
+                updateVoiceCallUi();
+            };
+            vcSocket.onerror = () => {
+                showToast('Ошибка WebSocket Voice Call', true);
+            };
+        }
+
+        function interruptVoiceCall() {
+            stopVoiceCallAudioPlayback();
+            if (vcSocket && vcSocket.readyState === WebSocket.OPEN) {
+                vcSocket.send(JSON.stringify({ type: 'interrupt', reason: 'dashboard_button' }));
+            }
+        }
+
+        async function toggleVoiceCallRecord() {
+            if (!vcSocket || vcSocket.readyState !== WebSocket.OPEN) {
+                showToast('Сначала подключите звонок', true);
+                return;
+            }
+            if (vcMediaRecorder && vcMediaRecorder.state === 'recording') {
+                vcMediaRecorder.stop();
+                updateVoiceCallUi();
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Браузер не поддерживает запись с микрофона (нужен HTTPS или localhost)', true);
+                return;
+            }
+            try {
+                if (vcState === 'SPEAKING' || vcState === 'THINKING' || vcPlaying) {
+                    interruptVoiceCall();
+                }
+                vcStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                vcChunks = [];
+                vcMediaRecorder = new MediaRecorder(vcStream);
+                vcMediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) vcChunks.push(e.data); };
+                vcMediaRecorder.onstop = () => {
+                    stopVcWaveAnim();
+                    const mime = (vcMediaRecorder && vcMediaRecorder.mimeType) || 'audio/webm';
+                    const ext = mime.includes('ogg') ? 'ogg' : (mime.includes('wav') ? 'wav' : 'webm');
+                    const blob = new Blob(vcChunks, { type: mime });
+                    if (vcStream) {
+                        vcStream.getTracks().forEach(t => t.stop());
+                        vcStream = null;
+                    }
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                        if (vcSocket && vcSocket.readyState === WebSocket.OPEN && typeof reader.result === 'string') {
+                            vcSocket.send(JSON.stringify({
+                                type: 'audio',
+                                audio_base64: reader.result,
+                                filename: 'browser_mic.' + ext,
+                                language: 'ru',
+                                tts_enabled: !currentSilentMode,
+                                use_tools: Boolean(document.getElementById('chat-use-tools')?.checked),
+                            }));
+                        }
+                    };
+                    reader.readAsDataURL(blob);
+                    updateVoiceCallUi();
+                };
+                vcMediaRecorder.start();
+                startVcWaveAnim(vcStream);
+                vcState = 'LISTENING';
+                updateVoiceCallUi();
+            } catch (e) {
+                showToast('Нет доступа к микрофону: ' + e, true);
+            }
+        }
+
         // --- TAB 2: Memory & Facts ---
         async function loadFacts() {
             const q = document.getElementById('fact-search-q').value.trim();
             const kind = document.getElementById('fact-search-kind').value;
+            const scope = document.getElementById('fact-search-scope') ? document.getElementById('fact-search-scope').value : '';
+            const includeHistory = document.getElementById('fact-include-history') ? document.getElementById('fact-include-history').checked : false;
             const limit = document.getElementById('fact-search-limit').value;
             const listEl = document.getElementById('facts-list');
             const hintEl = document.getElementById('facts-count-hint');
@@ -1403,6 +1920,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             const params = new URLSearchParams();
             if (q) params.set('q', q);
             if (kind) params.set('kind', kind);
+            if (scope) params.set('scope', scope);
+            if (includeHistory) params.set('include_history', 'true');
             params.set('limit', limit);
 
             try {
@@ -1415,10 +1934,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                 const facts = data.facts || [];
                 hintEl.textContent = q
                     ? `Найдено ${facts.length} фактов по запросу «${q}»`
-                    : `Показано ${facts.length} активных фактов`;
+                    : `Показано ${facts.length} фактов`;
 
                 if (!facts.length) {
-                    listEl.innerHTML = '<div class="muted-empty">Подходящих активных фактов не найдено.</div>';
+                    listEl.innerHTML = '<div class="muted-empty">Подходящих фактов не найдено.</div>';
                     return;
                 }
 
@@ -1428,29 +1947,45 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                     item.className = 'fact-item';
 
                     const scoreTxt = typeof f.score === 'number' ? ` · score: ${f.score.toFixed(2)}` : '';
-                    const dateTxt = f.created_at ? String(f.created_at).slice(0, 10) : '';
+                    const validFrom = (f.valid_from || f.created_at) ? String(f.valid_from || f.created_at).slice(0, 10) : '';
+                    const validTo = f.valid_to ? String(f.valid_to).slice(0, 10) : 'активен';
                     const impTxt = typeof f.importance === 'number' ? Math.round(f.importance * 100) + '%' : '';
+                    const scopeTxt = f.scope && f.scope !== 'user' ? ` [${f.scope}]` : '';
+                    const statusBadge = f.status && f.status !== 'active' ? ` · ${f.status}` : '';
 
                     const body = document.createElement('div');
                     body.className = 'fact-body';
                     body.innerHTML = `
                         <div class="fact-meta">
-                            <span class="badge badge-kind">${escapeHtml(f.kind || 'fact')}</span>
+                            <span class="badge badge-kind">${escapeHtml((f.kind || 'fact') + scopeTxt)}</span>
                             <span>${escapeHtml(f.category || 'general')}</span>
-                            <span>важность: ${escapeHtml(impTxt)}${escapeHtml(scoreTxt)}</span>
-                            <span>${escapeHtml(dateTxt)}</span>
+                            <span>важность: ${escapeHtml(impTxt)}${escapeHtml(scoreTxt)}${escapeHtml(statusBadge)}</span>
+                            <span>${escapeHtml(validFrom)} → ${escapeHtml(validTo)}</span>
                         </div>
                         <div class="fact-text">${escapeHtml(f.content || '')}</div>
                     `;
 
-                    const retractBtn = document.createElement('button');
-                    retractBtn.type = 'button';
-                    retractBtn.className = 'btn btn-danger btn-sm';
-                    retractBtn.textContent = '🗑 Отозвать';
-                    retractBtn.addEventListener('click', () => retractFact(f.id));
+                    const actionsBox = document.createElement('div');
+                    actionsBox.className = 'row';
+
+                    const histBtn = document.createElement('button');
+                    histBtn.type = 'button';
+                    histBtn.className = 'btn btn-ghost btn-sm';
+                    histBtn.textContent = '📜 История';
+                    histBtn.addEventListener('click', () => showFactHistory(f.id));
+                    actionsBox.appendChild(histBtn);
+
+                    if (!f.status || f.status === 'active') {
+                        const retractBtn = document.createElement('button');
+                        retractBtn.type = 'button';
+                        retractBtn.className = 'btn btn-danger btn-sm';
+                        retractBtn.textContent = '🗑 Отозвать';
+                        retractBtn.addEventListener('click', () => retractFact(f.id));
+                        actionsBox.appendChild(retractBtn);
+                    }
 
                     item.appendChild(body);
-                    item.appendChild(retractBtn);
+                    item.appendChild(actionsBox);
                     listEl.appendChild(item);
                 });
             } catch (e) {
@@ -1461,7 +1996,70 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         function resetFactSearch() {
             document.getElementById('fact-search-q').value = '';
             document.getElementById('fact-search-kind').value = '';
+            if (document.getElementById('fact-search-scope')) document.getElementById('fact-search-scope').value = '';
+            if (document.getElementById('fact-include-history')) document.getElementById('fact-include-history').checked = false;
             loadFacts();
+        }
+
+        async function showFactHistory(factId) {
+            try {
+                const resp = await apiFetch('/api/memory/facts/' + encodeURIComponent(factId) + '/history');
+                if (!resp.ok) {
+                    showToast('История недоступна (HTTP ' + resp.status + ')', true);
+                    return;
+                }
+                const data = await resp.json();
+                const lines = (data.history || []).map((h, i) => {
+                    const vf = (h.valid_from || h.created_at || '').slice(0, 10);
+                    const vt = h.valid_to ? h.valid_to.slice(0, 10) : 'н.в.';
+                    return `${i + 1}. [${h.status}] (${vf} → ${vt}): ${h.content}`;
+                });
+                alert(lines.length ? lines.join('\n') : 'Цепочка версий пуста');
+            } catch (e) {
+                showToast('Ошибка загрузки истории: ' + e, true);
+            }
+        }
+
+        async function previewDeduplicateFacts() {
+            const box = document.getElementById('dedup-preview-box');
+            box.style.display = 'block';
+            box.innerHTML = '<div class="muted-empty">Анализирую дубли в памяти...</div>';
+            try {
+                const resp = await apiFetch('/api/memory/deduplicate?dry_run=true', { method: 'POST' });
+                if (!resp.ok) {
+                    box.innerHTML = `<div style="color: var(--danger);">Ошибка (HTTP ${resp.status})</div>`;
+                    return;
+                }
+                const data = await resp.json();
+                const clusters = data.clusters || [];
+                if (!clusters.length) {
+                    box.innerHTML = '<div>✨ Похожих дублей в активной памяти не найдено.</div>';
+                    return;
+                }
+                let html = `<div><b>Найдено групп дублей: ${clusters.length}</b></div><ul class="clean-list" style="margin:8px 0;">`;
+                clusters.slice(0, 10).forEach(c => {
+                    const dupsTxt = (c.duplicates || []).map(d => escapeHtml(d.content)).join(' | ');
+                    html += `<li><b>Оставить:</b> ${escapeHtml(c.keeper_content)}<br><span style="color:var(--ink-soft);">Слить: ${dupsTxt}</span></li>`;
+                });
+                html += '</ul><button type="button" class="btn btn-ok btn-sm" onclick="applyDeduplicateFacts()">Подтвердить очистку дублей</button>';
+                box.innerHTML = html;
+            } catch (e) {
+                box.innerHTML = `<div style="color: var(--danger);">Ошибка: ${escapeHtml(e)}</div>`;
+            }
+        }
+
+        async function applyDeduplicateFacts() {
+            try {
+                const resp = await apiFetch('/api/memory/deduplicate?dry_run=false', { method: 'POST' });
+                if (resp.ok) {
+                    const d = await resp.json();
+                    showToast(`Удалено дублей: ${d.duplicates_removed || 0}`);
+                    document.getElementById('dedup-preview-box').style.display = 'none';
+                    loadFacts();
+                }
+            } catch (e) {
+                showToast('Ошибка очистки: ' + e, true);
+            }
         }
 
         async function addManualFact() {
@@ -1480,6 +2078,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                     body: JSON.stringify({
                         content: content,
                         kind: document.getElementById('new-fact-kind').value,
+                        scope: document.getElementById('new-fact-scope') ? document.getElementById('new-fact-scope').value : 'user',
                         category: document.getElementById('new-fact-category').value.trim() || 'general',
                         importance: parseFloat(document.getElementById('new-fact-importance').value) || 0.7
                     })
@@ -1830,8 +2429,300 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
 
         // --- TAB 4: Monitoring & Audit ---
+        async function toggleVisionFlag(field, value) {
+            try {
+                const payload = {};
+                payload[field] = Boolean(value);
+                const resp = await apiFetch('/api/perception/vision/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!resp.ok) {
+                    showToast('Не удалось обновить настройку зрения (' + resp.status + ')', true);
+                } else {
+                    showToast('Настройка зрения обновлена');
+                    await loadOverview();
+                }
+            } catch (e) {
+                showToast('Ошибка сети: ' + e, true);
+            }
+        }
+
+        async function saveVisionSettings() {
+            const cd = parseInt(document.getElementById('vlm-cooldown-input').value || '900', 10);
+            const giv = parseInt(document.getElementById('vlm-game-iv-input').value || '240', 10);
+            const wiv = parseInt(document.getElementById('vlm-work-iv-input').value || '900', 10);
+            try {
+                const resp = await apiFetch('/api/perception/vision/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        proactive_cooldown_seconds: Math.max(0, isNaN(cd) ? 900 : cd),
+                        game_interval_seconds: Math.max(30, isNaN(giv) ? 240 : giv),
+                        work_interval_seconds: Math.max(60, isNaN(wiv) ? 900 : wiv)
+                    })
+                });
+                if (!resp.ok) {
+                    showToast('Ошибка сохранения параметров VLM (' + resp.status + ')', true);
+                    return;
+                }
+                showToast('Интервалы VLM и пауза комментариев сохранены');
+                await loadOverview();
+            } catch (e) {
+                showToast('Ошибка сети: ' + e, true);
+            }
+        }
+
+        async function requestVisionGlance() {
+            const btn = document.getElementById('btn-vision-glance');
+            if (btn) btn.disabled = true;
+            try {
+                const resp = await apiFetch('/api/perception/vision/request', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reason: 'Ручной запрос из Dashboard v2', target: 'active_monitor', wait_seconds: 8.0 })
+                });
+                if (!resp.ok) {
+                    showToast('Запрос отклонён (проверь VLM/Privacy: HTTP ' + resp.status + ')', true);
+                    return;
+                }
+                const data = await resp.json();
+                showToast(data.completed ? 'Снимок получен и проанализирован!' : 'Запрос поставлен в очередь для PC Observer');
+                await loadOverview();
+            } catch (e) {
+                showToast('Ошибка запроса кадра: ' + e, true);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function renderSmartHomeState(sh) {
+            const badge = document.getElementById('ha-status-badge');
+            if (badge) {
+                if (!sh || !sh.enabled) {
+                    badge.textContent = 'HA выключен';
+                    badge.className = 'badge';
+                } else if (sh.ws_connected || sh.rest_connected) {
+                    badge.textContent = sh.ws_connected ? '🟢 HA REST+WS' : '🟡 HA REST';
+                    badge.className = 'badge badge-ok';
+                } else {
+                    badge.textContent = '🔴 HA недоступен';
+                    badge.className = 'badge badge-danger';
+                }
+            }
+            const enCb = document.getElementById('ha-enabled-toggle');
+            const camCb = document.getElementById('ha-cameras-toggle');
+            const urlEl = document.getElementById('ha-url-input');
+            if (enCb) enCb.checked = Boolean(sh.enabled);
+            if (camCb) camCb.checked = Boolean(sh.allow_cameras);
+            if (urlEl && document.activeElement !== urlEl && sh.ha_url) urlEl.value = sh.ha_url;
+
+            const polEl = document.getElementById('ha-policy-info');
+            if (polEl) {
+                polEl.textContent = (sh.policy_mode || 'allow_all')
+                    + (sh.bridge_installed ? ' (monika_bridge + Labels)' : ' (Labels / Config)');
+            }
+            const cntEl = document.getElementById('ha-entities-count');
+            if (cntEl) {
+                cntEl.textContent = `${sh.visible_entities ?? 0} из ${sh.total_entities ?? 0}`
+                    + (sh.last_error ? ` · ${sh.last_error}` : '');
+            }
+            const evEl = document.getElementById('ha-last-events');
+            if (evEl) {
+                const evs = Array.isArray(sh.recent_events) ? sh.recent_events : [];
+                evEl.textContent = evs.length ? evs.slice(-2).map(e => e.summary).join(' | ') : 'Событий пока нет';
+            }
+        }
+
+        async function loadSmartHomeEntities() {
+            const listEl = document.getElementById('ha-entities-list');
+            if (!listEl) return;
+            try {
+                const resp = await apiFetch('/api/smarthome/entities?include_denied=true');
+                if (!resp.ok) {
+                    listEl.textContent = 'Не удалось загрузить устройства';
+                    return;
+                }
+                const data = await resp.json();
+                const items = data.entities || [];
+                if (!items.length) {
+                    listEl.textContent = 'Устройства не загружены (укажите URL/токен HA и синхронизируйте)';
+                    return;
+                }
+                listEl.innerHTML = items.slice(0, 40).map(item => {
+                    const cls = item.camera_allowed ? 'badge-info' : (item.controllable ? 'badge-ok' : (String(item.access).startsWith('denied') ? 'badge-danger' : 'badge-warn'));
+                    const label = item.camera_allowed ? 'Камера' : (item.controllable ? 'Полный доступ' : (String(item.access).startsWith('denied') ? 'Запрещено' : 'Только чтение'));
+                    return `<div style="padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);">`
+                        + `<b>${escapeHtml(item.name || item.entity_id)}</b> `
+                        + `<span class="mono" style="font-size:0.76rem;">(${escapeHtml(item.entity_id)})</span> `
+                        + `<span class="badge ${cls}">${escapeHtml(label)}</span> `
+                        + `<span>${escapeHtml(String(item.state ?? '—'))}</span>`
+                        + `</div>`;
+                }).join('');
+            } catch (e) {
+                listEl.textContent = 'Ошибка загрузки сущностей HA';
+            }
+        }
+
+        async function saveSmartHomeConfig() {
+            const payload = {
+                enabled: Boolean(document.getElementById('ha-enabled-toggle')?.checked),
+                allow_cameras: Boolean(document.getElementById('ha-cameras-toggle')?.checked),
+                ha_url: (document.getElementById('ha-url-input')?.value || '').trim() || undefined,
+            };
+            const tokEl = document.getElementById('ha-token-input');
+            if (tokEl && tokEl.value.trim()) {
+                payload.ha_token = tokEl.value.trim();
+            }
+            try {
+                const resp = await apiFetch('/api/smarthome/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!resp.ok) {
+                    showToast('Ошибка настройки HA (' + resp.status + ')', true);
+                    return;
+                }
+                if (tokEl) tokEl.value = '';
+                showToast('Настройки Home Assistant применены');
+                await Promise.all([loadOverview(), loadSmartHomeEntities()]);
+            } catch (e) {
+                showToast('Ошибка сети HA: ' + e, true);
+            }
+        }
+
+        async function syncSmartHome() {
+            try {
+                const resp = await apiFetch('/api/smarthome/sync', { method: 'POST' });
+                if (!resp.ok) {
+                    showToast('Синхронизация HA не удалась (' + resp.status + ')', true);
+                    return;
+                }
+                const data = await resp.json();
+                showToast(`HA синхронизирован (устройств: ${data.entities ?? 0})`);
+                await Promise.all([loadOverview(), loadSmartHomeEntities()]);
+            } catch (e) {
+                showToast('Ошибка синхронизации HA: ' + e, true);
+            }
+        }
+
+        async function loadSttProviders() {
+            const listEl = document.getElementById('stt-providers-list');
+            if (!listEl) return;
+            try {
+                const [provResp, stResp] = await Promise.all([
+                    apiFetch('/api/voice/stt-providers'),
+                    apiFetch('/api/voice/status'),
+                ]);
+                if (!provResp.ok) {
+                    listEl.textContent = 'Ошибка загрузки STT-провайдеров (' + provResp.status + ')';
+                    return;
+                }
+                const provData = await provResp.json();
+                const stData = stResp.ok ? await stResp.json() : {};
+                const wwInput = document.getElementById('stt-wake-word-input');
+                if (wwInput && document.activeElement !== wwInput && stData.wake_word) {
+                    wwInput.value = stData.wake_word;
+                }
+                const tiersMap = {};
+                (stData.stt_tiers || []).forEach(t => { tiersMap[t.id] = t; });
+                const items = provData.providers || [];
+                if (!items.length) {
+                    listEl.textContent = 'STT-провайдеры не настроены (fallback faster-whisper или добавьте ниже).';
+                    return;
+                }
+                listEl.innerHTML = items.map(p => {
+                    const tier = tiersMap[p.id] || {};
+                    const dot = !p.enabled ? '⚪' : (tier.available ? '🟢' : '🔴');
+                    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,0.06);">`
+                        + `<div>${dot} <b>${escapeHtml(p.name)}</b> <span class="mono" style="font-size:0.78rem;color:var(--muted);">[${escapeHtml(p.id)} · ${escapeHtml(p.kind)} · ${escapeHtml(p.model || '')} · prio=${p.priority}]</span>`
+                        + `<div class="mono" style="font-size:0.75rem;color:var(--muted);">${escapeHtml(p.endpoint_url || 'local')}</div></div>`
+                        + `<span class="row" style="gap:6px;">`
+                        + `<button type="button" class="btn btn-ghost btn-sm" onclick="fillSttForm(${escapeHtml(JSON.stringify(p))})">✏️</button>`
+                        + `<button type="button" class="btn btn-danger btn-sm" onclick="deleteSttProvider('${escapeHtml(p.id)}')">🗑️</button>`
+                        + `</span></div>`;
+                }).join('');
+            } catch (e) {
+                listEl.textContent = 'Ошибка сети при загрузке STT: ' + e;
+            }
+        }
+
+        function fillSttForm(p) {
+            document.getElementById('stt-f-id').value = p.id || '';
+            document.getElementById('stt-f-name').value = p.name || '';
+            document.getElementById('stt-f-kind').value = p.kind || 'openai_http';
+            document.getElementById('stt-f-url').value = p.endpoint_url || '';
+            document.getElementById('stt-f-model').value = p.model || 'gigaam-v2';
+            document.getElementById('stt-f-key').value = '';
+            document.getElementById('stt-f-prio').value = String(p.priority ?? 25);
+            document.getElementById('stt-f-enabled').checked = Boolean(p.enabled);
+        }
+
+        async function saveSttProvider() {
+            const id = (document.getElementById('stt-f-id').value || '').trim();
+            const name = (document.getElementById('stt-f-name').value || '').trim();
+            const payload = {
+                name: name || id || 'Custom STT',
+                kind: document.getElementById('stt-f-kind').value || 'openai_http',
+                endpoint_url: (document.getElementById('stt-f-url').value || '').trim(),
+                model: (document.getElementById('stt-f-model').value || '').trim() || 'gigaam-v2',
+                api_key: (document.getElementById('stt-f-key').value || '').trim(),
+                enabled: Boolean(document.getElementById('stt-f-enabled').checked),
+                priority: parseInt(document.getElementById('stt-f-prio').value || '25', 10) || 25,
+            };
+            if (id) payload.id = id;
+            try {
+                const resp = await apiFetch('/api/voice/stt-providers', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                if (!resp.ok) {
+                    showToast('Ошибка сохранения STT (' + resp.status + ')', true);
+                    return;
+                }
+                showToast('STT-провайдер сохранён 🎙️');
+                await Promise.all([loadSttProviders(), loadOverview()]);
+            } catch (e) {
+                showToast('Ошибка сети: ' + e, true);
+            }
+        }
+
+        async function deleteSttProvider(id) {
+            try {
+                const resp = await apiFetch('/api/voice/stt-providers/' + encodeURIComponent(id), { method: 'DELETE' });
+                if (resp.ok) {
+                    showToast('STT-провайдер удалён');
+                    await Promise.all([loadSttProviders(), loadOverview()]);
+                }
+            } catch (e) {
+                showToast('Ошибка удаления: ' + e, true);
+            }
+        }
+
+        async function saveWakeWord() {
+            const val = (document.getElementById('stt-wake-word-input').value || '').trim();
+            if (!val) {
+                showToast('Введите слово активации', true);
+                return;
+            }
+            try {
+                const resp = await apiFetch('/api/voice/wake-word', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ wake_word: val }),
+                });
+                if (resp.ok) showToast('Wake-Word обновлён: ' + val);
+                else showToast('Ошибка обновления Wake-Word (' + resp.status + ')', true);
+            } catch (e) {
+                showToast('Ошибка сети: ' + e, true);
+            }
+        }
+
         async function refreshMonitoring() {
-            await Promise.all([loadOverview(), loadActionLog(), loadAuditLog()]);
+            await Promise.all([loadOverview(), loadActionLog(), loadAuditLog(), loadSmartHomeEntities(), loadSttProviders()]);
         }
 
         async function loadActionLog() {

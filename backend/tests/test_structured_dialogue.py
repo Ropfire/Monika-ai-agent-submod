@@ -172,3 +172,67 @@ async def test_voice_clip_endpoint_serves_prefetched_wav():
 
         resp_404 = await client.get("/api/voice/clip/nonexistent")
         assert resp_404.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_batch_tts_bg_all_and_status_endpoint():
+    service = VoiceService(silent_mode=False, prefetch_mode="bg_all")
+
+    async def fake_synth(text, emotion=None, reference_id=None, force=False):
+        await asyncio.sleep(0.03)
+        return {"audio": _fake_wav_bytes(text[:6]), "emotion": emotion or "smile", "cached": False, "skipped": False}
+
+    service.synthesize_with_meta = fake_synth  # type: ignore[method-assign]
+    segs = [
+        {"expression": "1eua", "text": "Окно 1."},
+        {"expression": "1hua", "text": "Окно 2."},
+        {"expression": "1tsu", "text": "Окно 3."},
+    ]
+    await service.start_batch_prefetch(segs, mode="bg_all")
+    ids = [s["audio_id"] for s in segs]
+
+    app = FastAPI()
+    app.include_router(voice_router(lambda: service))
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        for _ in range(10):
+            r = await client.get("/api/voice/batch/status", params={"ids": ",".join(ids), "wait": 0.5})
+            assert r.status_code == 200
+            st = r.json()
+            if st["all_done"]:
+                break
+        assert st["all_done"] is True
+        assert st["ready"] == 3
+        assert st["total"] == 3
+
+
+@pytest.mark.asyncio
+async def test_first_then_bg_does_not_cancel_slow_first_clip_and_primary_cooldown():
+    hits = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        hits.append(str(request.url))
+        if "primary.local" in str(request.url):
+            raise httpx.ConnectError("unreachable", request=request)
+        return httpx.Response(200, content=_fake_wav_bytes("ok"))
+
+    service = VoiceService(
+        fish_audio_url="http://primary.local:7865/v1/tts",
+        fallback_tts_url="http://fallback.local:7865/v1/tts",
+        silent_mode=False,
+        timeout_seconds=1.0,
+        http_client_factory=lambda **kw: httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=kw.get("timeout", 5.0)),
+    )
+    segs = [
+        {"expression": "1eua", "text": "Первый клип."},
+        {"expression": "1hua", "text": "Второй клип."},
+        {"expression": "1tsu", "text": "Третий клип."},
+    ]
+    await service.start_batch_prefetch(segs, mode="bg_all")
+    for s in segs:
+        wav, err = await service.get_batch_clip(s["audio_id"], wait_timeout=5.0)
+        assert err is None and wav and wav.startswith(b"RIFF")
+    primary_hits = [u for u in hits if "primary.local" in u]
+    fallback_hits = [u for u in hits if "fallback.local" in u]
+    assert len(primary_hits) == 1
+    assert len(fallback_hits) == 3

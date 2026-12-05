@@ -345,7 +345,8 @@ class ReminderStore:
                 try:
                     dt = _parse_iso_utc(item["due_at"])
                     if dt is not None:
-                        due_str = f" [{dt.strftime('%Y-%m-%d %H:%M UTC')}]"
+                        local_dt = dt.astimezone()
+                        due_str = f" [{local_dt.strftime('%Y-%m-%d %H:%M')}]"
                 except ValueError:
                     due_str = f" [{item['due_at']}]"
             lines.append(f"- {item['text']}{due_str} (id: {item['id']})")

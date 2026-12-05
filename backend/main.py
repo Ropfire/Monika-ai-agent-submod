@@ -50,6 +50,7 @@ from backend.memory.consolidator import MemoryConsolidator
 from backend.memory.reminders import ReminderStore, reminders_router
 from backend.memory.sqlite_store import SQLiteMemoryStore
 from backend.perception.service import PerceptionService
+from backend.perception.sessions import create_session_manager
 from backend.perception.transport import telemetry_router
 from backend.perception.vision import VisionAnalyzer, vision_router
 from backend.security.action_log import (
@@ -58,16 +59,13 @@ from backend.security.action_log import (
     run_api_token_and_action_middleware,
 )
 from backend.security.guard import default_guard
+from backend.smarthome import create_smarthome_service, smarthome_router
 from backend.voice import VoiceService, voice_router
 
 logger = logging.getLogger("monika.server")
 start_time = time.time()
 
-# Инициализация подсистем (модульные ссылки сохраняются для обратной совместимости тестов)
-memory_store = SQLiteMemoryStore(
-    db_path=str(config.memory.get_resolved_db_path()),
-    diary_dir=str(config.memory.get_resolved_diary_dir()),
-)
+memory_store = SQLiteMemoryStore(db_path=str(config.memory.get_resolved_db_path()), diary_dir=str(config.memory.get_resolved_diary_dir()))
 llm_client = LLMClient(config)
 expression_parser = ExpressionParser()
 consolidator = MemoryConsolidator(memory_store)
@@ -75,28 +73,16 @@ voice_service = VoiceService.from_config(config)
 vision_analyzer = VisionAnalyzer.from_config(config)
 mood_engine = MoodEngine(state_path="backend/data/mood_state.json")
 
-# Подсистемы с фоновыми задачами / БД создаются в lifespan с актуальным memory_store
-perception_service = None
-reminders_store = None
-idle_loop = None
-telegram_bridge = None
+perception_service = session_manager = reminders_store = idle_loop = telegram_bridge = smarthome_service = None
 
 agent_loop = AgentLoop(
-    memory_store=memory_store,
-    llm_client=llm_client,
-    expression_parser=expression_parser,
-    consolidator=consolidator,
+    memory_store=memory_store, llm_client=llm_client, expression_parser=expression_parser, consolidator=consolidator,
     tool_registry=ToolRegistry(
-        default_guard(),
-        config.memory.get_resolved_diary_dir() / "notes",
-        memory_store=memory_store,
-        perception_provider=lambda: perception_service,
-        diary_dir=config.memory.get_resolved_diary_dir(),
+        default_guard(), config.memory.get_resolved_diary_dir() / "notes", memory_store=memory_store,
+        perception_provider=lambda: perception_service, diary_dir=config.memory.get_resolved_diary_dir(),
+        vision_provider=lambda: vision_analyzer, smarthome_provider=lambda: smarthome_service,
     ),
-    mood_engine=mood_engine,
-    vision_analyzer=vision_analyzer,
-    voice_service=voice_service,
-    default_use_tools=True,
+    mood_engine=mood_engine, vision_analyzer=vision_analyzer, voice_service=voice_service, default_use_tools=True,
 )
 request_deduplicator = RequestDeduplicator()
 
@@ -106,10 +92,8 @@ runtime = AppRuntime(sys.modules[__name__])
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global perception_service, reminders_store, idle_loop, telegram_bridge
-    created_reminders = False
-    created_idle = False
-    created_telegram = False
+    global perception_service, session_manager, reminders_store, idle_loop, telegram_bridge, smarthome_service
+    created_reminders = created_idle = created_telegram = created_smarthome = False
 
     await memory_store.initialize()
     try:
@@ -137,14 +121,18 @@ async def lifespan(app: FastAPI):
     agent_loop.reminders_store = reminders_store
     if isinstance(getattr(agent_loop, "tool_registry", None), ToolRegistry):
         agent_loop.tool_registry.reminder_store = reminders_store
+        agent_loop.tool_registry.vision_provider = lambda: vision_analyzer
+        agent_loop.tool_registry.smarthome_provider = lambda: smarthome_service
+
+    if session_manager is None:
+        session_manager = create_session_manager(memory_store, active_diary_dir, vision_analyzer, config)
+    agent_loop.session_manager = session_manager
 
     if config.perception.enabled:
         perception_service = PerceptionService(
-            store=memory_store,
-            heartbeat_seconds=config.perception.heartbeat_seconds,
-            keep_days=config.perception.keep_days,
-            source_mode=config.perception.source_mode,
-            stale_seconds=config.perception.stale_seconds,
+            store=memory_store, heartbeat_seconds=config.perception.heartbeat_seconds,
+            keep_days=config.perception.keep_days, source_mode=config.perception.source_mode,
+            stale_seconds=config.perception.stale_seconds, session_manager=session_manager,
         )
         agent_loop.perception = perception_service
         await perception_service.start()
@@ -156,13 +144,9 @@ async def lifespan(app: FastAPI):
 
     if idle_loop is None:
         idle_loop = IdleLoop(
-            memory_store=memory_store,
-            llm_client=llm_client,
-            diary_dir=active_diary_dir,
-            enabled=config.autonomy.idle_enabled,
-            idle_interval_seconds=config.autonomy.idle_interval_seconds,
-            min_idle_seconds=config.autonomy.min_idle_seconds,
-            mood_engine=mood_engine,
+            memory_store=memory_store, llm_client=llm_client, diary_dir=active_diary_dir,
+            enabled=config.autonomy.idle_enabled, idle_interval_seconds=config.autonomy.idle_interval_seconds,
+            min_idle_seconds=config.autonomy.min_idle_seconds, mood_engine=mood_engine,
             tool_registry=agent_loop.tool_registry,
         )
         created_idle = True
@@ -172,13 +156,9 @@ async def lifespan(app: FastAPI):
 
     if telegram_bridge is None:
         telegram_bridge = TelegramBridge(
-            agent_loop=agent_loop,
-            memory_store=memory_store,
-            mood_engine=mood_engine,
-            reminder_store=reminders_store,
-            voice_service=voice_service,
-            llm_client=llm_client,
-            diary_dir=active_diary_dir,
+            agent_loop=agent_loop, memory_store=memory_store, mood_engine=mood_engine,
+            reminder_store=reminders_store, voice_service=voice_service, llm_client=llm_client,
+            smarthome_service=smarthome_service, diary_dir=active_diary_dir,
             poll_timeout=config.autonomy.telegram_poll_timeout,
             reminder_check_interval=config.autonomy.reminder_check_interval_seconds,
         )
@@ -186,19 +166,23 @@ async def lifespan(app: FastAPI):
         if config.autonomy.telegram_enabled:
             await telegram_bridge.start()
 
-    log_action(
-        "lifecycle",
-        "server.startup",
-        actor="system",
-        details={
-            "provider": llm_client.default_provider,
-            "model": llm_client.active_model(),
-            "perception_enabled": config.perception.enabled,
-            "idle_enabled": config.autonomy.idle_enabled,
-            "telegram_enabled": config.autonomy.telegram_enabled,
-            "allow_screenshots": config.perception.allow_screenshots,
-        },
-    )
+    if smarthome_service is None:
+        smarthome_service = create_smarthome_service(
+            config, vision_analyzer=vision_analyzer, voice_service=voice_service,
+            perception_provider=lambda: perception_service,
+            telegram_provider=lambda: telegram_bridge, agent_provider=lambda: agent_loop,
+        )
+        created_smarthome = True
+        await smarthome_service.start()
+    agent_loop.smarthome_service = smarthome_service
+    if telegram_bridge is not None:
+        telegram_bridge.smarthome_service = smarthome_service
+
+    log_action("lifecycle", "server.startup", actor="system", details={
+        "provider": llm_client.default_provider, "model": llm_client.active_model(),
+        "perception_enabled": config.perception.enabled, "idle_enabled": config.autonomy.idle_enabled,
+        "telegram_enabled": config.autonomy.telegram_enabled, "allow_screenshots": config.perception.allow_screenshots,
+    })
 
     yield
 
@@ -215,6 +199,14 @@ async def lifespan(app: FastAPI):
             await perception_service.stop()
             perception_service = None
             agent_loop.perception = None
+        if session_manager is not None:
+            await session_manager.flush_ended_sessions(force_all=True)
+            session_manager = None
+            agent_loop.session_manager = None
+        if smarthome_service is not None and created_smarthome:
+            await smarthome_service.stop()
+            smarthome_service = None
+            agent_loop.smarthome_service = None
         await agent_loop.shutdown()
     finally:
         if reminders_store is not None and created_reminders:
@@ -255,13 +247,14 @@ async def api_token_guard(request: Request, call_next):
 
 # Регистрация модульных роутеров
 app.include_router(action_log_router())
-app.include_router(telemetry_router(lambda: perception_service))
+app.include_router(telemetry_router(lambda: perception_service, vision_provider=lambda: vision_analyzer))
 app.include_router(vision_router(lambda: vision_analyzer))
-app.include_router(voice_router(lambda: voice_service, include_legacy_alias=True))
+app.include_router(voice_router(lambda: voice_service, include_legacy_alias=True, agent_provider=lambda: agent_loop))
 app.include_router(mood_router(lambda: mood_engine))
 app.include_router(reminders_router(lambda: reminders_store))
 app.include_router(idle_router(lambda: idle_loop))
 app.include_router(telegram_router(lambda: telegram_bridge))
+app.include_router(smarthome_router(lambda: smarthome_service))
 app.include_router(dashboard_router(lambda: runtime))
 app.include_router(chat_router(runtime))
 app.include_router(maica_router(runtime))

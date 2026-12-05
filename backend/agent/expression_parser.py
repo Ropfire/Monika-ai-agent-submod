@@ -101,8 +101,16 @@ class ExpressionParser:
         """Предварительная очистка от мета-рассуждений и служебных тегов."""
         if not text:
             return ""
-        # 0. Удаление скрытых тегов размышлений <think>...</think> и <thought>...</thought>
+        # 0. Удаление скрытых тегов размышлений <think>...</think>, <thought>...</thought> и утечек DSML
         text = re.sub(r'<(?:think|thought)>[\s\S]*?</(?:think|thought)>', '', text, flags=re.IGNORECASE)
+        if 'DSML' in text:
+            text = re.sub(
+                r'<[^\w>\n]{0,4}DSML[^\w>\n]{0,4}(?:function_)?calls>[\s\S]*?(?:</[^\w>\n]{0,4}DSML[^\w>\n]{0,4}(?:function_)?calls>|$)',
+                '',
+                text,
+                flags=re.IGNORECASE,
+            )
+            text = re.sub(r'</?[^\w>\n]{0,4}DSML[^\w>\n]{0,4}[^>]*>', '', text, flags=re.IGNORECASE)
 
         # 0.1 Удаление англоязычных мета-рассуждений
         text = re.sub(r'^(?:The user is asking|I notice|Let me just|In this turn)[\s\S]*?(?=(?:\[e:[a-zA-Z0-9_]+\]|[А-Яа-яЁё]))', '', text, flags=re.IGNORECASE)

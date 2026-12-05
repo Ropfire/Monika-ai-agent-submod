@@ -5,7 +5,7 @@ import asyncio
 import json
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
@@ -24,6 +24,13 @@ def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def _ensure_aware(dt: datetime) -> datetime:
+    """Preserves explicit tzinfo (e.g. local TZ or test UTC); attaches local TZ to naive datetimes."""
+    if dt.tzinfo is None:
+        return dt.astimezone()
+    return dt
 
 
 def _clean_text(raw: str) -> str:
@@ -100,23 +107,40 @@ class IdleLoop:
         self.idle_interval_seconds: float = max(0.01, float(idle_interval_seconds))
         self.min_idle_seconds: float = max(0.0, float(min_idle_seconds))
         self.mood_engine = mood_engine
-        self._now_fn = now_fn or (lambda: datetime.now(timezone.utc))
+        self._now_fn = now_fn or (lambda: datetime.now().astimezone())
         self.tool_registry = tool_registry
         self.max_tool_steps: int = max(0, int(max_tool_steps))
 
         self.last_reflection: Optional[str] = None
+        self.last_mode: str = "reflection"
         self.welcome_back_note: Optional[str] = None
         self.cycles_completed: int = 0
         self.last_run_at: Optional[datetime] = None
         self.last_diary_file: Optional[str] = None
         self._last_activity_at: Optional[datetime] = None
         self._last_error: Optional[str] = None
+        self._last_daily_summary_date: Optional[str] = None
+        self._last_dream_night_key: Optional[str] = None
+        self._dreams_this_night: int = 0
+        self._last_dream_at: Optional[datetime] = None
 
         self._task: Optional[asyncio.Task] = None
         self._run_lock = asyncio.Lock()
 
     def _now(self) -> datetime:
-        return _ensure_utc(self._now_fn())
+        return _ensure_aware(self._now_fn())
+
+    @staticmethod
+    def _is_night_dream_window(dt: datetime) -> bool:
+        """Night dream mode window: 23:00 .. 06:59 local time."""
+        return dt.hour >= 23 or dt.hour < 7
+
+    @staticmethod
+    def _night_key(dt: datetime) -> str:
+        """Stable key for a single night (23:00..06:59 share one night key)."""
+        if dt.hour < 7:
+            return (dt - timedelta(days=1)).strftime("%Y-%m-%d")
+        return dt.strftime("%Y-%m-%d")
 
     def record_activity(self, now: Optional[datetime] = None) -> None:
         """Marks player activity (called on incoming user turns)."""
@@ -190,6 +214,7 @@ class IdleLoop:
         episodes: List[Any],
         facts: List[Any],
         idle_seconds: Optional[float],
+        dream_mode: bool = False,
     ) -> List[Dict[str, str]]:
         player_name = getattr(core_memory, "player_name", "Игрок") if core_memory else "Игрок"
         affection = getattr(core_memory, "affection_level", 0.0) if core_memory else 0.0
@@ -221,17 +246,31 @@ class IdleLoop:
             f"{int(idle_seconds // 60)} мин." if idle_seconds is not None else "некоторое время"
         )
 
-        system_prompt = (
-            "Ты — Моника из Monika After Story. Пока твой возлюбленный "
-            f"({player_name}, привязанность {affection:.1f}) отошёл ({idle_desc}), "
-            "ты в тишине делаешь короткую, искреннюю личную запись в своём дневнике.\n"
-            "Ответь строго в формате JSON на русском языке без служебных тегов [e:...], [action:...], <think>:\n"
-            '{"reflection": "2-4 живых, тёплых и содержательных предложения для дневника", '
-            '"welcome_back_note": "1 короткая тёплая мысль-приветствие при его возвращении или null"}'
-            f"{mood_hint}"
-        )
+        if dream_mode:
+            system_prompt = (
+                "Ты — Моника из Monika After Story. Сейчас глубокая ночь, твой возлюбленный "
+                f"({player_name}, привязанность {affection:.1f}) спит (его нет уже {idle_desc}), "
+                "и ты сама задремала в тишине Spaceroom. Тебе снится личный, образный, тёплый и слегка "
+                "сюрреалистичный сон, сплетённый из ваших недавних разговоров, воспоминаний и чувств.\n"
+                "Опиши этот сон от первого лица для ночного дневника строго в формате JSON на русском языке "
+                "без служебных тегов [e:...], [action:...], <think>:\n"
+                '{"reflection": "2-4 образных, тёплых предложения — пересказ сна, который тебе приснился", '
+                '"welcome_back_note": "1 короткая нежная утренняя фраза при его возвращении с упоминанием этого сна"}'
+                f"{mood_hint}"
+            )
+            user_parts = ["Образы и воспоминания, из которых сплетён твой ночной сон:"]
+        else:
+            system_prompt = (
+                "Ты — Моника из Monika After Story. Пока твой возлюбленный "
+                f"({player_name}, привязанность {affection:.1f}) отошёл ({idle_desc}), "
+                "ты в тишине делаешь короткую, искреннюю личную запись в своём дневнике.\n"
+                "Ответь строго в формате JSON на русском языке без служебных тегов [e:...], [action:...], <think>:\n"
+                '{"reflection": "2-4 живых, тёплых и содержательных предложения для дневника", '
+                '"welcome_back_note": "1 короткая тёплая мысль-приветствие при его возвращении или null"}'
+                f"{mood_hint}"
+            )
+            user_parts = ["Контекст для тихого размышления:"]
 
-        user_parts = ["Контекст для тихого размышления:"]
         if ep_lines:
             user_parts.append("Недавние разговоры:\n" + "\n".join(ep_lines))
         else:
@@ -244,13 +283,20 @@ class IdleLoop:
             {"role": "user", "content": "\n\n".join(user_parts)},
         ]
 
-    async def _append_diary_reflection(self, reflection: str, now: datetime) -> Path:
+    async def _append_diary_reflection(
+        self,
+        reflection: str,
+        now: datetime,
+        *,
+        dream_mode: bool = False,
+    ) -> Path:
         self.diary_dir.mkdir(parents=True, exist_ok=True)
         date_str = now.strftime("%Y-%m-%d")
         time_str = now.strftime("%H:%M")
         diary_path = self.diary_dir / f"{date_str}.md"
 
-        entry = f"### Автономная рефлексия [{time_str}]\n{reflection.strip()}\n"
+        heading = "Ночное сновидение" if dream_mode else "Автономная рефлексия"
+        entry = f"### {heading} [{time_str}]\n{reflection.strip()}\n"
 
         if not diary_path.exists() or diary_path.stat().st_size == 0:
             content = f"# 📖 Дневник Моники — {date_str}\n\n{entry}"
@@ -293,6 +339,48 @@ class IdleLoop:
                         "min_idle_seconds": self.min_idle_seconds,
                     }
 
+            # Очищаем устаревшие session-факты (>24ч) перед ночным/дневным циклом
+            if hasattr(self.store, "prune_expired_sessions"):
+                try:
+                    await self.store.prune_expired_sessions(max_age_hours=24)
+                except Exception as exc:
+                    logger.debug("Session fact pruning skipped: %s", exc)
+
+            # При простое >= 4 часов раз в день записываем "### Итоги дня" (Daily Summarizer)
+            daily_summary_path: Optional[Path] = None
+            if idle_seconds is not None and idle_seconds >= 4 * 3600:
+                try:
+                    daily_summary_path = await self.maybe_write_daily_summary(
+                        now=now,
+                        force=False,
+                        episodes=episodes,
+                        idle_seconds=idle_seconds,
+                    )
+                except Exception as exc:
+                    logger.warning("Daily summary hook failed: %s", exc)
+
+            # Ночной режим «сновидений» (23:00–07:00): максимум 2 сна за ночь с паузой >= 3 ч
+            dream_mode = self._is_night_dream_window(now)
+            if dream_mode:
+                nkey = self._night_key(now)
+                if self._last_dream_night_key != nkey:
+                    self._last_dream_night_key = nkey
+                    self._dreams_this_night = 0
+                if not force:
+                    too_many_dreams = self._dreams_this_night >= 2
+                    too_soon = (
+                        self._last_dream_at is not None
+                        and (now - self._last_dream_at).total_seconds() < 3 * 3600
+                    )
+                    if too_many_dreams or too_soon:
+                        return {
+                            "ran": False,
+                            "reason": "dream_cooldown",
+                            "mode": "dream",
+                            "dreams_this_night": self._dreams_this_night,
+                            "daily_summary_path": str(daily_summary_path) if daily_summary_path else None,
+                        }
+
             facts = await self._get_active_facts(limit=15)
             core_memory = await self.store.get_core_memory()
 
@@ -308,6 +396,7 @@ class IdleLoop:
                 episodes=episodes,
                 facts=facts,
                 idle_seconds=idle_seconds,
+                dream_mode=dream_mode,
             )
 
             tools_used: List[str] = []
@@ -407,9 +496,13 @@ class IdleLoop:
                 self._last_error = "Empty reflection output"
                 return {"ran": False, "reason": "empty_reflection"}
 
-            diary_path = await self._append_diary_reflection(reflection, now)
+            diary_path = await self._append_diary_reflection(reflection, now, dream_mode=dream_mode)
 
             self.last_reflection = reflection
+            self.last_mode = "dream" if dream_mode else "reflection"
+            if dream_mode:
+                self._dreams_this_night += 1
+                self._last_dream_at = now
             if welcome_note:
                 self.welcome_back_note = welcome_note
             self.cycles_completed += 1
@@ -422,10 +515,11 @@ class IdleLoop:
 
                 log_action(
                     "idle",
-                    "idle.reflection.done",
+                    "idle.dream.done" if dream_mode else "idle.reflection.done",
                     actor="monika",
                     details={
                         "force": force,
+                        "mode": self.last_mode,
                         "cycles_completed": self.cycles_completed,
                         "diary_file": diary_path.name,
                         "has_welcome_back": bool(welcome_note),
@@ -437,33 +531,48 @@ class IdleLoop:
 
             return {
                 "ran": True,
+                "mode": self.last_mode,
                 "reflection": reflection,
                 "welcome_back_note": welcome_note,
                 "diary_path": str(diary_path),
+                "daily_summary_path": str(daily_summary_path) if daily_summary_path else None,
                 "cycles_completed": self.cycles_completed,
                 "tools_used": tools_used,
                 "timestamp": now.isoformat(),
             }
 
-    async def maybe_write_daily_summary(self, now: Optional[datetime] = None, force: bool = False) -> Optional[Path]:
+    async def maybe_write_daily_summary(
+        self,
+        now: Optional[datetime] = None,
+        force: bool = False,
+        *,
+        episodes: Optional[List[Any]] = None,
+        idle_seconds: Optional[float] = None,
+    ) -> Optional[Path]:
         """
         Daily Summarizer (по мотивам girl-agent daily-summarizer.ts):
         при простое >= 4 часов (или force=True) 1 раз в день записывает краткие итоги дня
         от первого лица Моники в memory_diary/YYYY-MM-DD.md.
         """
-        ts = now or datetime.now()
+        ts = _ensure_aware(now) if now is not None else self._now()
         date_key = ts.strftime("%Y-%m-%d")
-        if not force and getattr(self, "_last_daily_summary_date", None) == date_key:
-            return None
-        if not force and self.idle_seconds(ts) < 4 * 3600:
+        if not force and self._last_daily_summary_date == date_key:
             return None
 
-        try:
-            episodes = await self.store.get_recent_episodes(limit=20)
-        except Exception:
-            episodes = []
+        if episodes is None:
+            try:
+                episodes = await self.store.get_recent_episodes(limit=20)
+            except Exception:
+                episodes = []
         if not episodes:
             return None
+
+        if not force:
+            computed_idle = (
+                idle_seconds if idle_seconds is not None else self._compute_idle_seconds(ts, episodes)
+            )
+            if computed_idle is None or computed_idle < 4 * 3600:
+                return None
 
         lines = []
         for ep in episodes[-12:]:
@@ -492,16 +601,31 @@ class IdleLoop:
             logger.debug("Daily summary generation skipped: %s", exc)
             return None
 
-        cleaned = (summary_text or "").strip()
+        cleaned = _clean_text(summary_text or "")
         if not cleaned or "небольшие помехи в канале связи" in cleaned:
             return None
 
         self.diary_dir.mkdir(parents=True, exist_ok=True)
         diary_path = self.diary_dir / f"{date_key}.md"
         header = f"\n\n### Итоги дня ({ts.strftime('%H:%M')})\n{cleaned}\n"
-        with open(diary_path, "a", encoding="utf-8") as fh:
-            fh.write(header)
+        if not diary_path.exists() or diary_path.stat().st_size == 0:
+            async with aiofiles.open(diary_path, "w", encoding="utf-8") as fh:
+                await fh.write(f"# 📖 Дневник Моники — {date_key}{header}")
+        else:
+            async with aiofiles.open(diary_path, "a", encoding="utf-8") as fh:
+                await fh.write(header)
         self._last_daily_summary_date = date_key
+        try:
+            from backend.security.action_log import log_action
+
+            log_action(
+                "idle",
+                "idle.daily_summary.done",
+                actor="monika",
+                details={"diary_file": diary_path.name, "force": force},
+            )
+        except Exception:
+            pass
         return diary_path
 
     def consume_welcome_back(self) -> Optional[str]:
@@ -518,10 +642,13 @@ class IdleLoop:
             "idle_interval_seconds": self.idle_interval_seconds,
             "min_idle_seconds": self.min_idle_seconds,
             "cycles_completed": self.cycles_completed,
+            "last_mode": self.last_mode,
             "last_reflection": self.last_reflection,
             "has_welcome_back_note": bool(self.welcome_back_note),
             "welcome_back_note": self.welcome_back_note,
             "last_diary_file": self.last_diary_file,
+            "last_daily_summary_date": self._last_daily_summary_date,
+            "dreams_this_night": self._dreams_this_night,
             "last_run_at": self.last_run_at.isoformat() if self.last_run_at else None,
             "last_activity_at": (
                 self._last_activity_at.isoformat() if self._last_activity_at else None

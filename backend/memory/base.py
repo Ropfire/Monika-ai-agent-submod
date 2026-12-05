@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import List, Optional, Dict, Any
 from backend.memory.models import Fact, Episode, CoreMemoryBlock, MemoryItem, TopicItem
 
@@ -29,13 +30,52 @@ class MemoryStore(ABC):
         self,
         query: str,
         limit: int = 5,
-        category: Optional[str] = None
+        category: Optional[str] = None,
+        scope: Optional[str] = None,
+        kinds: Optional[List[str]] = None,
+        point_in_time: Optional[datetime] = None,
+        include_graph_hops: bool = True,
     ) -> List[MemoryItem]:
         """
-        Извлекает релевантные факты по комбинированной формуле:
-        Score = w_recency * Recency + w_importance * Importance + w_relevance * Relevance
+        Извлекает релевантные факты по комбинированной формуле с учётом скоупа,
+        би-темпорального среза (point_in_time) и 1-hop графа сущностей.
         """
         pass
+
+    async def update_fact(
+        self,
+        fact_id: str,
+        new_content: str,
+        importance: Optional[float] = None,
+        tags: Optional[List[str]] = None,
+        entities: Optional[List[str]] = None,
+    ) -> bool:
+        """Mem0-операция UPDATE: обогащает существующий активный факт без создания дубля."""
+        return False
+
+    async def get_fact_history(self, fact_id: str) -> List[Fact]:
+        """Возвращает хронологическую цепочку версий факта (valid_from..valid_to)."""
+        return []
+
+    async def link_entities_for_fact(
+        self,
+        fact: Fact,
+        edges: Optional[List[Dict[str, Any]]] = None,
+    ) -> None:
+        """Сохраняет узлы и рёбра сущностей в лёгкий граф памяти."""
+        return None
+
+    async def get_entity_graph(self, limit: int = 100) -> Dict[str, Any]:
+        """Возвращает компактный срез узлов и активных рёбер графа сущностей."""
+        return {"entities": [], "edges": []}
+
+    async def prune_expired_sessions(self, max_age_hours: int = 24) -> int:
+        """Закрывает/архивирует временные факты scope='session' старше max_age_hours."""
+        return 0
+
+    async def export_graphiti_snapshot(self) -> Dict[str, Any]:
+        """Экспортирует эпизоды, би-темпоральные факты и рёбра в Graphiti-совместимый формат."""
+        return {"version": "graphiti-bundle-v1", "episodes": [], "facts": [], "entities": [], "edges": []}
 
     @abstractmethod
     async def get_tier0_digest(self, max_tokens: int = 800) -> str:

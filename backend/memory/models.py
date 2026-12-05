@@ -9,21 +9,51 @@ def utc_now() -> datetime:
 
 
 class Fact(BaseModel):
-    """Семантический факт о пользователе или мире с поддержкой архитектуры dsh-automemory."""
+    """Семантический факт о пользователе или мире (Memory v3: Mem0 + MineContext + би-темпоральность)."""
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     content: str
     category: str = "general"  # preferences, relationships, knowledge, system
-    kind: Literal["rule", "preference", "fact", "milestone", "todo", "topic_ref"] = "fact"
+    kind: Literal[
+        "rule", "preference", "fact", "milestone", "todo", "topic_ref",
+        "intent", "procedural",
+    ] = "fact"
+    scope: Literal["user", "agent", "session"] = "user"
     importance: float = Field(default=0.5, ge=0.0, le=1.0)
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     source: str = "dialogue"   # dialogue, web, perception, user_input, mas_save, submod
     created_at: datetime = Field(default_factory=utc_now)
     last_accessed: datetime = Field(default_factory=utc_now)
+    valid_from: datetime = Field(default_factory=utc_now)
+    valid_to: Optional[datetime] = None
+    invalidated_at: Optional[datetime] = None
     status: Literal["active", "superseded", "retracted"] = "active"
     superseded_by: Optional[str] = None  # ID нового факта, если этот устарел/замещен
     retract_reason: Optional[str] = None # Причина отзыва (почему факт был ошибкой/сарказмом)
     cue: Optional[str] = None            # Поисковый якорь или ключевое событие
     tags: List[str] = Field(default_factory=list)
+    entities: List[str] = Field(default_factory=list)
+
+
+class EntityNode(BaseModel):
+    """Узел сущности лёгкого 1-hop графа памяти (Graphiti-ready)."""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    canonical_name: str
+    display_name: str
+    entity_type: str = "concept"  # person|game|project|place|device|concept
+    aliases: List[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class EntityEdge(BaseModel):
+    """Би-темпоральное ребро связи между двумя сущностями, привязанное к факту."""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    source_entity: str
+    target_entity: str
+    relation: str
+    fact_id: Optional[str] = None
+    valid_from: datetime = Field(default_factory=utc_now)
+    valid_to: Optional[datetime] = None
+    weight: float = Field(default=1.0, ge=0.0, le=5.0)
 
 
 class Episode(BaseModel):
@@ -71,3 +101,4 @@ class MemoryItem(BaseModel):
     recency_score: float
     importance_score: float
     relevance_score: float
+    graph_boost: float = 0.0

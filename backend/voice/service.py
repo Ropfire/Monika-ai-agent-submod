@@ -10,12 +10,14 @@ import os
 import re
 import time
 import uuid
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 import httpx
+
+from backend.voice.stt_cascade import STTCascade, STTProviderProfile
 
 logger = logging.getLogger("monika.voice")
 
@@ -229,7 +231,7 @@ def _audio_mime_for_filename(filename: str) -> str:
 class _BatchClip:
     """In-flight or completed batch-prefetched TTS audio clip."""
 
-    __slots__ = ("clip_id", "text", "emotion", "done_event", "audio", "error", "created_at")
+    __slots__ = ("clip_id", "text", "emotion", "done_event", "audio", "error", "created_at", "in_progress")
 
     def __init__(self, clip_id: str, text: str, emotion: str) -> None:
         self.clip_id = clip_id
@@ -239,6 +241,7 @@ class _BatchClip:
         self.audio: Optional[bytes] = None
         self.error: Optional[str] = None
         self.created_at: float = time.time()
+        self.in_progress: bool = False
 
 
 class VoiceService:
@@ -266,6 +269,13 @@ class VoiceService:
         emotions_file: Optional[Path] = None,
         state_file: Optional[Path] = None,
         http_client_factory: Optional[Callable[..., httpx.AsyncClient]] = None,
+        salute_auth_key: Optional[str] = None,
+        salute_scope: str = "SALUTE_SPEECH_PERS",
+        stt_pc_url: Optional[str] = None,
+        stt_server_url: Optional[str] = None,
+        stt_connect_timeout: float = 2.5,
+        stt_providers_file: Optional[Path] = None,
+        wake_word: str = "моника",
     ) -> None:
         self.fish_audio_url = (fish_audio_url or DEFAULT_FISH_AUDIO_URL).strip()
         self.fallback_tts_url = (
@@ -278,7 +288,7 @@ class VoiceService:
         self.max_cache_entries = max(0, int(max_cache_entries))
         self.prefetch_mode = (
             prefetch_mode.strip().lower()
-            if isinstance(prefetch_mode, str) and prefetch_mode.strip().lower() in ("first_then_bg", "all_blocking", "off")
+            if isinstance(prefetch_mode, str) and prefetch_mode.strip().lower() in ("first_then_bg", "all_blocking", "bg_all", "off")
             else "first_then_bg"
         )
         self._stt_url = stt_url.strip() if isinstance(stt_url, str) else None
@@ -297,13 +307,33 @@ class VoiceService:
         self._batch_max_clips: int = 64
         self._batch_ttl_seconds: float = 300.0
         self._batch_tasks: set = set()
+        self._primary_unhealthy_until: float = 0.0
         self.cache_hits: int = 0
         self.cache_misses: int = 0
         self._whisper_model: Any = None
+        self._mas_inbox: deque = deque(maxlen=20)
+        self.wake_word: str = (wake_word or "моника").strip() or "моника"
 
         self._silent_mode: bool = bool(silent_mode)
         if self._state_file is not None:
             self._load_persisted_state()
+
+        self.stt_cascade = STTCascade(
+            providers_file=stt_providers_file,
+            salute_auth_key=salute_auth_key,
+            salute_scope=salute_scope,
+            pc_stt_url=stt_pc_url,
+            server_stt_url=stt_server_url,
+            custom_http_url=self._effective_stt_url(),
+            custom_http_api_key=self._effective_stt_api_key(),
+            custom_http_model=self.stt_model,
+            connect_timeout=stt_connect_timeout,
+            timeout_seconds=self.stt_timeout_seconds,
+            faster_whisper_fn=lambda b, l: self._transcribe_faster_whisper(b, l),
+            has_faster_whisper_fn=lambda: self._has_faster_whisper(),
+            http_client_factory=self._cascade_http_client,
+            allow_env_override=(self._stt_url is None),
+        )
 
     @classmethod
     def from_config(cls, cfg: Any) -> "VoiceService":
@@ -333,6 +363,15 @@ class VoiceService:
         stt_model = getattr(voice_cfg, "stt_model", "whisper-1")
         state_file = getattr(voice_cfg, "state_file", None)
 
+        salute_auth_key = os.getenv("SALUTE_SPEECH_AUTH_KEY") or getattr(voice_cfg, "salute_auth_key", "")
+        salute_scope = os.getenv("SALUTE_SPEECH_SCOPE") or getattr(voice_cfg, "salute_scope", "SALUTE_SPEECH_PERS")
+        stt_pc_url = os.getenv("MONIKA_STT_PC_URL") or getattr(voice_cfg, "stt_pc_url", "")
+        stt_server_url = os.getenv("MONIKA_STT_SERVER_URL") or getattr(voice_cfg, "stt_server_url", "")
+        stt_connect_timeout = float(getattr(voice_cfg, "stt_connect_timeout", 2.5))
+        stt_timeout_seconds = float(getattr(voice_cfg, "stt_timeout_seconds", 20.0))
+        stt_providers_file = getattr(voice_cfg, "stt_providers_file", None)
+        wake_word = getattr(voice_cfg, "wake_word_default", "моника") or "моника"
+
         return cls(
             fish_audio_url=fish_url,
             fallback_tts_url=fallback_url,
@@ -344,7 +383,15 @@ class VoiceService:
             stt_url=stt_url,
             stt_api_key=stt_api_key,
             stt_model=stt_model,
+            stt_timeout_seconds=stt_timeout_seconds,
             state_file=Path(state_file) if state_file else None,
+            salute_auth_key=salute_auth_key,
+            salute_scope=salute_scope,
+            stt_pc_url=stt_pc_url,
+            stt_server_url=stt_server_url,
+            stt_connect_timeout=stt_connect_timeout,
+            stt_providers_file=Path(stt_providers_file) if stt_providers_file else None,
+            wake_word=wake_word,
         )
 
     # --- Silent Mode state ---------------------------------------------
@@ -377,8 +424,12 @@ class VoiceService:
         try:
             with open(self._state_file, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
-            if isinstance(data, dict) and isinstance(data.get("silent_mode"), bool):
-                self._silent_mode = data["silent_mode"]
+            if isinstance(data, dict):
+                if isinstance(data.get("silent_mode"), bool):
+                    self._silent_mode = data["silent_mode"]
+                ww = str(data.get("wake_word") or "").strip()
+                if ww:
+                    self.wake_word = ww
         except Exception as exc:
             logger.warning("Failed to load voice state file %s: %s", self._state_file, exc)
 
@@ -389,10 +440,36 @@ class VoiceService:
             self._state_file.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = self._state_file.with_suffix(".tmp")
             with open(tmp_path, "w", encoding="utf-8") as fh:
-                json.dump({"silent_mode": self._silent_mode}, fh)
+                json.dump({"silent_mode": self._silent_mode, "wake_word": self.wake_word}, fh, ensure_ascii=False)
             tmp_path.replace(self._state_file)
         except Exception as exc:
             logger.warning("Failed to persist voice state file %s: %s", self._state_file, exc)
+
+    def set_wake_word(self, word: str) -> str:
+        clean = (word or "").strip()
+        if not clean:
+            clean = "моника"
+        self.wake_word = clean
+        self._persist_state()
+        return self.wake_word
+
+    def enqueue_mas_inbox(self, item: Dict[str, Any]) -> Dict[str, Any]:
+        entry = {
+            "id": str(item.get("id") or uuid.uuid4().hex[:10]),
+            "user_text": str(item.get("user_text") or "").strip(),
+            "reply": str(item.get("reply") or ""),
+            "emotion": str(item.get("emotion") or "smile"),
+            "segments": item.get("segments") if isinstance(item.get("segments"), list) else [],
+            "draft_only": bool(item.get("draft_only", False)),
+            "ts": float(item.get("ts") or time.time()),
+        }
+        self._mas_inbox.append(entry)
+        return entry
+
+    def pop_mas_inbox(self) -> List[Dict[str, Any]]:
+        items = list(self._mas_inbox)
+        self._mas_inbox.clear()
+        return items
 
     # --- Cache helpers -------------------------------------------------
 
@@ -427,6 +504,11 @@ class VoiceService:
         if self._http_client_factory is not None:
             return self._http_client_factory(timeout=timeout, trust_env=trust_env)
         return httpx.AsyncClient(timeout=timeout, trust_env=trust_env)
+
+    def _cascade_http_client(self, **kwargs: Any) -> httpx.AsyncClient:
+        if self._http_client_factory is not None:
+            return self._http_client_factory(**kwargs)
+        return httpx.AsyncClient(**kwargs)
 
     # --- TTS (Fish Audio) ----------------------------------------------
 
@@ -573,25 +655,28 @@ class VoiceService:
         }
 
         audio_bytes: bytes = b""
-        candidates = [self.fish_audio_url]
-        if self.fallback_tts_url and self.fallback_tts_url != self.fish_audio_url:
+        has_fallback = bool(self.fallback_tts_url and self.fallback_tts_url != self.fish_audio_url)
+        skip_primary = has_fallback and (time.monotonic() < self._primary_unhealthy_until)
+        candidates = [] if skip_primary else [self.fish_audio_url]
+        if has_fallback and self.fallback_tts_url is not None:
             candidates.append(self.fallback_tts_url)
 
         last_exc: Optional[Exception] = None
         req_timeout: Any = (
-            httpx.Timeout(max(self.timeout_seconds, 60.0), connect=3.0)
+            httpx.Timeout(max(self.timeout_seconds, 120.0), connect=3.0)
             if self._http_client_factory is None
-            else max(self.timeout_seconds, 60.0)
+            else max(self.timeout_seconds, 120.0)
         )
 
         for idx, tts_url in enumerate(candidates):
             is_last = idx == len(candidates) - 1
+            is_primary = (tts_url == self.fish_audio_url)
             try:
                 async with self._build_client(timeout=req_timeout, trust_env=False) as client:
                     response = await client.post(tts_url, json=payload)
                     if response.status_code == 200:
                         audio_bytes = response.content
-                    elif response.status_code == 404 and idx == 0:
+                    elif response.status_code == 404 and is_primary:
                         audio_bytes = await self._synthesize_via_gradio(client, tagged_text, effective_ref)
                     else:
                         logger.warning("TTS returned HTTP %s from %s", response.status_code, tts_url)
@@ -601,14 +686,20 @@ class VoiceService:
                         )
                         if not is_last and response.status_code >= 500:
                             last_exc = err
+                            if is_primary:
+                                self._primary_unhealthy_until = time.monotonic() + 60.0
                             logger.info("Falling back to secondary TTS endpoint %s", candidates[idx + 1])
                             continue
                         raise err
                 if audio_bytes:
+                    if is_primary:
+                        self._primary_unhealthy_until = 0.0
                     break
             except VoiceSynthesisError as exc:
                 if not is_last and exc.status_code >= 500:
                     last_exc = exc
+                    if is_primary:
+                        self._primary_unhealthy_until = time.monotonic() + 60.0
                     logger.info("Primary TTS error (%s), trying fallback %s", exc, candidates[idx + 1])
                     continue
                 raise
@@ -616,6 +707,8 @@ class VoiceService:
                 logger.warning("TTS unreachable at %s: %s", tts_url, exc)
                 last_exc = VoiceUnavailableError(f"Voice synthesis service unreachable at {tts_url}")
                 if not is_last:
+                    if is_primary:
+                        self._primary_unhealthy_until = time.monotonic() + 60.0
                     logger.info("Falling back to secondary TTS endpoint %s", candidates[idx + 1])
                     continue
                 raise last_exc from exc
@@ -697,10 +790,16 @@ class VoiceService:
             return False
 
     def detect_stt_backend(self) -> str:
-        """Return active STT backend identifier: 'http', 'faster-whisper', or 'unavailable'."""
-        if self._effective_stt_url():
+        """Return active STT backend identifier: 'salute', 'http', 'faster-whisper', or 'unavailable'."""
+        profiles = self.stt_cascade._effective_profiles()
+        if not profiles:
+            return "unavailable"
+        first_kind = profiles[0].kind
+        if first_kind == "salute":
+            return "salute"
+        if first_kind == "openai_http":
             return "http"
-        if self._has_faster_whisper():
+        if first_kind == "faster_whisper":
             return "faster-whisper"
         return "unavailable"
 
@@ -711,7 +810,7 @@ class VoiceService:
         language: str = "ru",
     ) -> Dict[str, Any]:
         """
-        Transcribe audio bytes into text via configured HTTP Whisper endpoint or local faster-whisper.
+        Transcribe audio bytes into text via STTCascade (SaluteSpeech -> LAN GigaAM-v2 -> HTTP Whisper -> faster-whisper).
 
         Raises `VoiceInputError` for empty/oversized input and `VoiceUnavailableError`
         when no STT backend is available or reachable.
@@ -726,10 +825,8 @@ class VoiceService:
         safe_filename = Path(filename or "audio.wav").name or "audio.wav"
         lang = (language or "ru").strip() or "ru"
 
-        stt_url = self._effective_stt_url()
-        if stt_url:
-            out = await self._transcribe_http(
-                stt_url=stt_url,
+        try:
+            out = await self.stt_cascade.transcribe(
                 audio_bytes=audio_bytes,
                 filename=safe_filename,
                 language=lang,
@@ -737,33 +834,30 @@ class VoiceService:
             try:
                 from backend.security.action_log import log_action
 
-                log_action("voice", "voice.transcribe", actor="player", details={"backend": "http", "bytes": len(audio_bytes), "language": lang})
+                log_action(
+                    "voice",
+                    "voice.transcribe",
+                    actor="player",
+                    details={
+                        "backend": out.get("backend"),
+                        "tier": out.get("tier"),
+                        "bytes": len(audio_bytes),
+                        "language": lang,
+                    },
+                )
             except Exception:
                 pass
             return out
-
-        if self._has_faster_whisper():
-            out = await self._transcribe_faster_whisper(
-                audio_bytes=audio_bytes,
-                language=lang,
-            )
+        except Exception as exc:
             try:
                 from backend.security.action_log import log_action
 
-                log_action("voice", "voice.transcribe", actor="player", details={"backend": "faster-whisper", "bytes": len(audio_bytes), "language": lang})
+                log_action("voice", "voice.transcribe", status="error", actor="player", details={"reason": str(exc)})
             except Exception:
                 pass
-            return out
-
-        try:
-            from backend.security.action_log import log_action
-
-            log_action("voice", "voice.transcribe", status="error", actor="player", details={"reason": "unavailable"})
-        except Exception:
-            pass
-        raise VoiceUnavailableError(
-            "STT backend is unavailable: install faster-whisper or configure MONIKA_STT_URL."
-        )
+            raise VoiceUnavailableError(
+                f"STT backend is unavailable or failed: {exc}"
+            ) from exc
 
     async def _transcribe_http(
         self,
@@ -885,6 +979,7 @@ class VoiceService:
 
         tts_available = primary_ok or fallback_ok
         active_tier = "primary" if primary_ok else ("fallback" if fallback_ok else "offline")
+        stt_tiers = await self.stt_cascade.probe_tiers()
 
         return {
             "silent_mode": self._silent_mode,
@@ -894,6 +989,9 @@ class VoiceService:
             "tts_active_tier": active_tier,
             "tts_available": tts_available,
             "stt_backend": self.detect_stt_backend(),
+            "stt_tiers": stt_tiers,
+            "wake_word": self.wake_word,
+            "mas_inbox_pending": len(self._mas_inbox),
             "cache_entries": len(self._cache),
             "cache_max_entries": self.max_cache_entries,
             "batch_clips_entries": len(self._batch_clips),
@@ -915,6 +1013,7 @@ class VoiceService:
             self._batch_clips.popitem(last=False)
 
     async def _synthesize_batch_clip(self, clip: _BatchClip, force: bool = False) -> None:
+        clip.in_progress = True
         try:
             res = await self.synthesize_with_meta(
                 text=clip.text,
@@ -929,6 +1028,7 @@ class VoiceService:
             clip.error = str(exc)
             logger.debug("Batch clip %s synthesis failed: %s", clip.clip_id, exc)
         finally:
+            clip.in_progress = False
             clip.done_event.set()
 
     async def start_batch_prefetch(
@@ -942,11 +1042,14 @@ class VoiceService:
         Запускает пакетную предгенерацию озвучки для списка диалоговых окон.
         Режимы:
         - 'off': ничего не делает.
-        - 'first_then_bg': ждёт готовности 1-го окна, остальные 2..N синтезирует последовательно в фоне.
-        - 'all_blocking': последовательно ждёт готовности всех окон, обновляя статус 'Озвучиваю i/N...'.
+        - 'first_then_bg': ждёт готовности 1-го окна (не отменяя задачу на GPU), остальные 2..N синтезирует в фоне.
+        - 'bg_all': ставит все окна 1..N в последовательную фоновую очередь без блокировки POST /api/chat.
+        - 'all_blocking': последовательно ждёт готовности всех окон, обновляя статус 'озвучивает реплику i/N...'.
         """
         effective_mode = (mode or self.prefetch_mode or "first_then_bg").strip().lower()
-        if effective_mode not in ("first_then_bg", "all_blocking", "off"):
+        if effective_mode == "async_all":
+            effective_mode = "bg_all"
+        if effective_mode not in ("first_then_bg", "all_blocking", "bg_all", "off"):
             effective_mode = self.prefetch_mode
 
         if effective_mode == "off" or not segments:
@@ -974,10 +1077,10 @@ class VoiceService:
 
         total = len(clips)
 
-        async def _run_sequence(target_clips: List[_BatchClip], start_idx: int) -> None:
+        async def _run_sequence(target_clips: List[_BatchClip], start_idx: int, *, report_status: bool = True) -> None:
             for offset, c in enumerate(target_clips):
                 idx = start_idx + offset
-                if status_callback is not None:
+                if report_status and status_callback is not None:
                     try:
                         status_callback(f"озвучивает реплику {idx + 1}/{total}...")
                     except Exception:
@@ -985,34 +1088,122 @@ class VoiceService:
                 await self._synthesize_batch_clip(c, force=force)
 
         if effective_mode == "all_blocking":
-            await _run_sequence(clips, 0)
+            await _run_sequence(clips, 0, report_status=True)
             return segments
 
-        # first_then_bg: ждём 1-е окно (с безопасным таймаутом), остальные — в фоне
+        if effective_mode == "bg_all":
+            bg_task = asyncio.create_task(_run_sequence(clips, 0, report_status=False))
+            self._batch_tasks.add(bg_task)
+            bg_task.add_done_callback(self._batch_tasks.discard)
+            return segments
+
+        # first_then_bg: ждём 1-е окно (не отменяя GPU-задачу по таймауту), остальные — в фоне
         if status_callback is not None:
             try:
                 status_callback(f"подбирает голос (1/{total})...")
             except Exception:
                 pass
+        first_task = asyncio.create_task(self._synthesize_batch_clip(clips[0], force=force))
+        self._batch_tasks.add(first_task)
+        first_task.add_done_callback(self._batch_tasks.discard)
         try:
             await asyncio.wait_for(
-                self._synthesize_batch_clip(clips[0], force=force),
+                asyncio.shield(first_task),
                 timeout=min(self.timeout_seconds, 25.0),
             )
         except asyncio.TimeoutError:
-            logger.warning("First batch TTS clip timed out; continuing in background")
+            logger.warning("First batch TTS clip still running at 25s; continuing remaining clips after it finishes")
 
         if len(clips) > 1:
-            bg_task = asyncio.create_task(_run_sequence(clips[1:], 1))
+            async def _run_remaining() -> None:
+                if not first_task.done():
+                    try:
+                        await first_task
+                    except Exception:
+                        pass
+                await _run_sequence(clips[1:], 1, report_status=False)
+
+            bg_task = asyncio.create_task(_run_remaining())
             self._batch_tasks.add(bg_task)
             bg_task.add_done_callback(self._batch_tasks.discard)
 
         return segments
 
+    async def get_batch_status(
+        self,
+        clip_ids: List[str],
+        wait_timeout: float = 0.0,
+    ) -> Dict[str, Any]:
+        """Возвращает агрегированный статус готовности пакетных клипов и опционально ждёт следующего события."""
+        self._prune_batch_clips()
+        ordered_ids = [cid.strip() for cid in clip_ids if isinstance(cid, str) and cid.strip()]
+        if wait_timeout > 0.0 and ordered_ids:
+            pending_clips = [
+                self._batch_clips[cid]
+                for cid in ordered_ids
+                if cid in self._batch_clips and not self._batch_clips[cid].done_event.is_set()
+            ]
+            if pending_clips:
+                waiters = [asyncio.create_task(c.done_event.wait()) for c in pending_clips]
+                try:
+                    await asyncio.wait(waiters, timeout=min(float(wait_timeout), 15.0), return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    for w in waiters:
+                        if not w.done():
+                            w.cancel()
+
+        total = len(ordered_ids)
+        done = 0
+        ready = 0
+        failed = 0
+        unknown = 0
+        active_idx: Optional[int] = None
+        clips_meta: List[Dict[str, Any]] = []
+
+        for idx, cid in enumerate(ordered_ids, start=1):
+            clip = self._batch_clips.get(cid)
+            if clip is None:
+                unknown += 1
+                done += 1
+                clips_meta.append({"id": cid, "status": "not_found"})
+                continue
+            if not clip.done_event.is_set():
+                if clip.in_progress and active_idx is None:
+                    active_idx = idx
+                clips_meta.append({"id": cid, "status": "synthesizing" if clip.in_progress else "pending"})
+            elif clip.audio is not None:
+                ready += 1
+                done += 1
+                clips_meta.append({"id": cid, "status": "ready"})
+            else:
+                failed += 1
+                done += 1
+                clips_meta.append({"id": cid, "status": "failed", "error": clip.error or "synthesis_failed"})
+
+        pending = max(0, total - done)
+        all_done = pending == 0
+        if all_done:
+            status_label = f"озвучка готова ({ready}/{total})" if ready > 0 else ""
+        else:
+            current_idx = active_idx if active_idx is not None else min(done + 1, max(1, total))
+            status_label = f"озвучивает реплику {current_idx}/{total}..."
+
+        return {
+            "total": total,
+            "done": done,
+            "ready": ready,
+            "failed": failed,
+            "pending": pending,
+            "unknown": unknown,
+            "all_done": all_done,
+            "status_label": status_label,
+            "clips": clips_meta,
+        }
+
     async def get_batch_clip(
         self,
         clip_id: str,
-        wait_timeout: float = 45.0,
+        wait_timeout: float = 120.0,
     ) -> Tuple[Optional[bytes], Optional[str]]:
         """
         Возвращает готовые WAV-байты пакетного клипа.

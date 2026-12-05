@@ -1,14 +1,108 @@
 import os
+import re
 import json
 import logging
 import time
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 import httpx
 
 from backend.config import AppConfig, config
 from backend.security.action_log import log_action
 
 logger = logging.getLogger("monika.llm")
+
+_DSML_WRAPPER_RE = re.compile(
+    r"<[^\w>\n]{0,4}DSML[^\w>\n]{0,4}(?:function_)?calls\b[^>]*>(.*?)</[^\w>\n]{0,4}DSML[^\w>\n]{0,4}(?:function_)?calls\b[^>]*>",
+    re.DOTALL | re.IGNORECASE,
+)
+_DSML_INVOKE_RE = re.compile(
+    r"<[^\w>\n]{0,4}DSML[^\w>\n]{0,4}invoke\b([^>]*)>(.*?)</[^\w>\n]{0,4}DSML[^\w>\n]{0,4}invoke\b[^>]*>",
+    re.DOTALL | re.IGNORECASE,
+)
+_DSML_PARAM_RE = re.compile(
+    r"<[^\w>\n]{0,4}DSML[^\w>\n]{0,4}parameter\b([^>]*)>(.*?)</[^\w>\n]{0,4}DSML[^\w>\n]{0,4}parameter\b[^>]*>",
+    re.DOTALL | re.IGNORECASE,
+)
+_DSML_RESIDUAL_TAG_RE = re.compile(
+    r"</?[^\w>\n]{0,4}DSML[^\w>\n]{0,4}[^>]*>",
+    re.IGNORECASE,
+)
+_ATTR_NAME_RE = re.compile(r'\bname\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
+_ATTR_STRING_RE = re.compile(r'\bstring\s*=\s*["\'](true|false)["\']', re.IGNORECASE)
+
+
+def _parse_dsml_param_value(raw_val: str, is_string: Optional[bool]) -> Any:
+    val = raw_val.strip()
+    if is_string is False:
+        try:
+            return json.loads(val)
+        except Exception:
+            low = val.lower()
+            if low == "true":
+                return True
+            if low == "false":
+                return False
+            try:
+                return int(val)
+            except ValueError:
+                try:
+                    return float(val)
+                except ValueError:
+                    return val
+    return val
+
+
+def extract_dsml_tool_calls(content: str) -> Tuple[str, List[Dict[str, Any]]]:
+    """
+    Парсит fallback-разметку инструментов DeepSeek DSML (<｜DSML｜calls>...<｜DSML｜invoke ...>)
+    в стандартный OpenAI tool_calls формат и возвращает (очищенный_текст, tool_calls).
+    """
+    if not content or "DSML" not in content.upper():
+        return (content or "").strip(), []
+
+    tool_calls: List[Dict[str, Any]] = []
+
+    def _collect_invokes(segment: str) -> None:
+        for inv_match in _DSML_INVOKE_RE.finditer(segment):
+            attrs, body = inv_match.group(1), inv_match.group(2)
+            name_m = _ATTR_NAME_RE.search(attrs)
+            if not name_m:
+                continue
+            func_name = name_m.group(1).strip()
+            args: Dict[str, Any] = {}
+            for p_match in _DSML_PARAM_RE.finditer(body):
+                p_attrs, p_val = p_match.group(1), p_match.group(2)
+                p_name_m = _ATTR_NAME_RE.search(p_attrs)
+                if not p_name_m:
+                    continue
+                p_name = p_name_m.group(1).strip()
+                p_str_m = _ATTR_STRING_RE.search(p_attrs)
+                is_str: Optional[bool] = None
+                if p_str_m:
+                    is_str = p_str_m.group(1).lower() == "true"
+                args[p_name] = _parse_dsml_param_value(p_val, is_str)
+            call_idx = len(tool_calls) + 1
+            tool_calls.append({
+                "id": f"dsml_call_{call_idx}",
+                "type": "function",
+                "function": {
+                    "name": func_name,
+                    "arguments": json.dumps(args, ensure_ascii=False),
+                },
+            })
+
+    wrapper_matches = list(_DSML_WRAPPER_RE.finditer(content))
+    if wrapper_matches:
+        for wm in wrapper_matches:
+            _collect_invokes(wm.group(1))
+    else:
+        _collect_invokes(content)
+
+    cleaned = _DSML_WRAPPER_RE.sub("", content)
+    cleaned = _DSML_INVOKE_RE.sub("", cleaned)
+    cleaned = _DSML_RESIDUAL_TAG_RE.sub("", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned, tool_calls
 
 
 class LLMClient:
@@ -60,9 +154,11 @@ class LLMClient:
                 if not model:
                     continue
                 try:
-                    result = await self._call_cliproxy(
-                        model=model, messages=messages,
-                        temperature=temperature, max_tokens=max_tokens,
+                    result, _ = extract_dsml_tool_calls(
+                        await self._call_cliproxy(
+                            model=model, messages=messages,
+                            temperature=temperature, max_tokens=max_tokens,
+                        )
                     )
                     if result:
                         log_action(
@@ -96,9 +192,11 @@ class LLMClient:
                 if not model:
                     continue
                 try:
-                    result = await self._call_kinetic(
-                        model=model, messages=messages,
-                        temperature=temperature, max_tokens=max_tokens,
+                    result, _ = extract_dsml_tool_calls(
+                        await self._call_kinetic(
+                            model=model, messages=messages,
+                            temperature=temperature, max_tokens=max_tokens,
+                        )
                     )
                     if result:
                         log_action(
@@ -127,13 +225,17 @@ class LLMClient:
             if self.default_provider == "openrouter":
                 if not self.openrouter_cfg.api_key:
                     return self._connection_failure()
-                result = await self._call_openrouter(
-                    model=self.openrouter_cfg.primary_model, messages=messages,
-                    temperature=temperature, max_tokens=max_tokens,
+                result, _ = extract_dsml_tool_calls(
+                    await self._call_openrouter(
+                        model=self.openrouter_cfg.primary_model, messages=messages,
+                        temperature=temperature, max_tokens=max_tokens,
+                    )
                 )
             else:
-                result = await self._call_lmstudio(
-                    messages=messages, temperature=temperature, max_tokens=max_tokens,
+                result, _ = extract_dsml_tool_calls(
+                    await self._call_lmstudio(
+                        messages=messages, temperature=temperature, max_tokens=max_tokens,
+                    )
                 )
             if result:
                 log_action(
@@ -288,9 +390,13 @@ class LLMClient:
             data = response.json()
         choices = data.get("choices") or []
         message = (choices[0] or {}).get("message", {}) if choices else {}
+        raw_content = (message.get("content") or "").strip()
+        native_calls = message.get("tool_calls") or []
+        clean_content, dsml_calls = extract_dsml_tool_calls(raw_content)
+        tool_calls = native_calls if native_calls else dsml_calls
         return {
-            "content": (message.get("content") or "").strip(),
-            "tool_calls": message.get("tool_calls") or [],
+            "content": clean_content,
+            "tool_calls": tool_calls,
         }
 
     async def _call_openrouter(

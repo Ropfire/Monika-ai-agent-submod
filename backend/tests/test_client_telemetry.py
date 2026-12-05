@@ -164,3 +164,41 @@ def test_client_mode_never_runs_server_sampler():
         sampler.assert_not_called()
         assert service.prompt_block() == ""
     asyncio.run(check())
+
+
+def test_mas_heartbeat_does_not_steal_pending_vision_directive(monkeypatch):
+    from backend.perception.vision import VisionAnalyzer
+
+    monkeypatch.setenv("MONIKA_TELEMETRY_TOKEN", TOKEN)
+
+    async def check():
+        service = PerceptionService(source_mode="client")
+        va = VisionAnalyzer(allow_screenshots=True, provider="cliproxy", base_url="http://localhost:8317/v1")
+        req = va.request_glance(reason="Inspect code")
+
+        app = FastAPI()
+        app.include_router(telemetry_router(lambda: service, vision_provider=lambda: va))
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, client=("192.168.0.9", 1234)), base_url="http://test"
+        ) as client:
+            r_mas = await client.post(
+                "/api/perception/client-heartbeat",
+                headers={"Authorization": "Bearer " + TOKEN, "User-Agent": "MAS-MonikaAI/1.0"},
+                json={"window": {"title": "Monika After Story", "process": "DDLC.exe"}},
+            )
+            assert r_mas.status_code == 200
+            assert "vision_directive" not in r_mas.json()
+            assert va.status()["pending_request"] is True
+
+            r_obs = await client.post(
+                "/api/perception/client-heartbeat",
+                headers={"Authorization": "Bearer " + TOKEN, "X-Monika-Client": "pc_observer"},
+                json={"window": {"title": "Code", "process": "Code.exe"}},
+            )
+            assert r_obs.status_code == 200
+            vd = r_obs.json().get("vision_directive") or {}
+            assert vd.get("requested") is True
+            assert vd.get("request_id") == req["request_id"]
+            assert va.status()["pending_request"] is False
+
+    asyncio.run(check())

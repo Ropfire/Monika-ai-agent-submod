@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Monika AI Bridge",
+        "description": "Настройте права доступа Моники к устройствам и событиям Home Assistant.",
+        "data": {
+          "mode": "Режим доступа",
+          "denied_entities": "Запрещённые устройства (скрыты от Моники)",
+          "readonly_entities": "Устройства только для чтения",
+          "allowed_entities": "Явно разрешённые устройства (в т.ч. замки/сирена)",
+          "allowed_cameras": "Разрешённые камеры (opt-in)",
+          "proactive_events": "Проактивные реакции Моники на события дома"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Интеграция Monika AI Bridge уже добавлена."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Настройки прав доступа Моники",
+        "data": {
+          "mode": "Режим доступа",
+          "denied_entities": "Запрещённые устройства (скрыты от Моники)",
+          "readonly_entities": "Устройства только для чтения",
+          "allowed_entities": "Явно разрешённые устройства",
+          "allowed_cameras": "Разрешённые камеры (opt-in)",
+          "proactive_events": "Проактивные реакции Моники на события дома"
+        }
+      }
+    }
+  }
+}

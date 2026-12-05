@@ -12,7 +12,8 @@ llm:
     base_url: "http://192.168.0.40:8317/v1"
     api_key: ""  # Loaded from CLIPROXY_API_KEY env / .env
     primary_model: "deepseek-v4.1-flash-1017-kinetic"
-    vision_model: "nvidia/nemotron-3.5-super-vl:free"
+    vision_model: "deepseek-v4.1-flash-1017-kinetic"
+    vision_fallback_model: ""
     reasoning_model: "deepseek-v4-pro"
     fallback_model: "deepseek-v4.1-flash"
     timeout_seconds: 60
@@ -54,6 +55,14 @@ voice:
   max_cache_entries: 32
   stt_url: null
   stt_model: "whisper-1"
+  salute_scope: "SALUTE_SPEECH_PERS"
+  stt_pc_url: "http://192.168.0.9:7870/v1/audio/transcriptions"
+  stt_server_url: "http://192.168.0.40:7870/v1/audio/transcriptions"
+  stt_connect_timeout: 2.5
+  stt_timeout_seconds: 20.0
+  stt_providers_file: "backend/data/stt_providers.json"
+  wake_word_default: "моника"
+  voiceprint_threshold: 0.65
   state_file: "backend/data/voice_state.json"
   timeout_seconds: 60
 
@@ -62,13 +71,23 @@ perception:
   source_mode: client  # принимать данные игрового ПК, не наблюдать сервер
   stale_seconds: 120
   # Опрос активного окна и нагрузки. Скриншоты строго opt-in (allow_screenshots: false).
-  heartbeat_seconds: 30
+  heartbeat_seconds: 20
   keep_days: 7
-  game_vision_interval_seconds: 30
+  game_vision_interval_seconds: 240
+  work_vision_interval_seconds: 900
   app_session_duration_minutes: 10
+  session_grace_seconds: 300
+  session_min_persist_minutes: 10
+  vision_proactive_cooldown_seconds: 900
+  vision_state_file: "backend/data/vision_state.json"
+  vision_storage_dir: "backend/data/vision_frames"
+  vision_save_frames: false
+  vision_storage_max_mb: 250
+  privacy_mode_default: false
   allow_computer_use: false   # никакого управления мышью/клавиатурой
   allow_screenshots: false    # Фаза 5.2: opt-in VLM только при явном включении
   vision_max_bytes: 2000000
+  vision_rotate_models: false # отключено: используем только основную модель 4.1
 
 autonomy:
   idle_enabled: true
@@ -77,6 +96,23 @@ autonomy:
   telegram_enabled: true
   telegram_poll_timeout: 25
   reminder_check_interval_seconds: 60
+
+smarthome:
+  enabled: false
+  ha_url: "http://192.168.0.40:8123"
+  ha_token: ""  # Loaded from MONIKA_HA_TOKEN env / .env
+  default_policy: "allow_all"  # allow_all | allowlist
+  protected_domains:
+    - "lock"
+    - "alarm_control_panel"
+    - "siren"
+  allow_cameras: false
+  ws_enabled: true
+  proactive_events_enabled: true
+  proactive_cooldown_seconds: 1800
+  state_cache_ttl_seconds: 30
+  timeout_seconds: 10.0
+  state_file: "backend/data/smarthome_state.json"
 
 security:
   profile: "SAFE"  # 'SAFE' | 'DEVELOPER' | 'UNRESTRICTED'

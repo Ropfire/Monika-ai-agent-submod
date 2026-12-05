@@ -41,10 +41,17 @@ class MemoryConsolidator:
         (r"(?:я\s+учу|изучаю|пишу\s+на|занимаюсь|программирую\s+на)\s+([^.,!?;\n]+)", "skills", "fact", 0.7),
         (r"(?:я\s+работаю|я\s+по\s+профессии|моя\s+работа)\s+([^.,!?;\n]+)", "career", "fact", 0.8),
         (r"(?:меня\s+зовут|моё\s+имя|зови\s+меня)\s+([А-Яа-яA-Za-z]+)", "identity", "fact", 0.95),
+
+        # MineContext: активные цели и планы (kind="intent")
+        (r"(?:я\s+планирую|сейчас\s+делаю|хочу\s+сделать|собираюсь|работаю\s+над)\s+([^.,!?;\n]+)", "projects", "intent", 0.75),
+
+        # MineContext: устойчивые привычки и ритм дня (kind="procedural")
+        (r"(?:я\s+обычно|каждый\s+вечер|по\s+утрам|по\s+ночам|привык)\s+([^.,!?;\n]+)", "habits", "procedural", 0.72),
     ]
 
     def __init__(self, memory_store: MemoryStore):
         self.store = memory_store
+        self._pending_edges: Dict[str, List[Dict[str, Any]]] = {}
 
     def extract_facts_heuristic(self, text: str) -> List[Fact]:
         """Эвристическое извлечение фактов из текста реплики игрока."""
@@ -86,20 +93,26 @@ class MemoryConsolidator:
         llm_client: Any
     ) -> List[Fact]:
         """
-        Фоновая глубокая экстракция фактов через LLM (JSON Schema):
-        Определяет истинные договоренности (rule), вкусы (preference), вехи (milestone)
-        и ситуации, когда новое утверждение опровергает старое.
+        Фаза 1 Mem0-консолидации: извлекает факты, цели (intent), привычки (procedural),
+        скоуп (user|agent|session), сущности и связи за 1 LLM-вызов.
         """
         if not llm_client:
             return self.extract_facts_heuristic(user_message)
 
         prompt = f"""Проанализируй диалоговый ход между игроком и Моникой.
-Извлеки долговременные знания об игроке и их договоренностях в формате JSON.
-Строгие типы (kind):
-- 'rule': обязательные правила, обещания, договоренности, границы и табу (например: "пообещай не шутить про удаление").
-- 'preference': вкусы, симпатии и антипатии (чай/кофе, музыка, стиль, игры).
-- 'milestone': важные даты, памятные события отношений с Моникой.
-- 'fact': устойчивые факты из жизни игрока (работа, учеба, город, питомцы).
+Извлеки долговременные знания в формате JSON.
+Типы (kind):
+- 'rule': обязательные правила, обещания, договоренности, границы и табу.
+- 'preference': вкусы, симпатии и антипатии (еда, музыка, стиль, игры).
+- 'milestone': важные даты и вехи отношений с Моникой.
+- 'intent': текущие цели, проекты и планы (отличай от постоянных фактов).
+- 'procedural': устойчивые привычки, паттерны и режим дня игрока.
+- 'fact': устойчивые биографические факты (работа, учеба, город, питомцы, устройства).
+
+Скоупы (scope):
+- 'user': факт/предпочтение/цель игрока (по умолчанию).
+- 'agent': собственное обещание, мнение или вкус Моники.
+- 'session': кратковременный контекст только на сегодня.
 
 Реплика игрока: "{user_message}"
 Ответ Моники: "{monika_reply}"
@@ -108,15 +121,18 @@ class MemoryConsolidator:
 {{
   "facts": [
     {{
-      "content": "краткая емкая формулировка факта от 3-го лица",
-      "kind": "rule|preference|milestone|fact",
-      "category": "preferences|rules|milestones|interests|career|identity",
+      "content": "краткая емкая формулировка от 3-го лица",
+      "kind": "rule|preference|milestone|intent|procedural|fact",
+      "scope": "user|agent|session",
+      "category": "preferences|rules|milestones|interests|career|identity|projects|habits",
       "importance": 0.8,
-      "cue": "ключевое слово/якорь"
+      "cue": "ключевое слово",
+      "entities": ["Сущность1", "Сущность2"],
+      "edges": [{{"source": "Игрок", "relation": "связь", "target": "Сущность1"}}]
     }}
   ]
 }}
-Если новых долговременных фактов нет, верни {{"facts": []}}.
+Если новых значимых фактов нет, верни {{"facts": []}}.
 """
         try:
             raw_resp = await llm_client.generate(
@@ -124,44 +140,230 @@ class MemoryConsolidator:
                 temperature=0.1,
                 max_tokens=900
             )
-            # Очистка от markdown блоков ```json ... ```
             clean_json = re.sub(r'^```json\s*|\s*```$', '', raw_resp.strip(), flags=re.IGNORECASE)
             data = json.loads(clean_json)
             facts_list = data.get("facts", [])
             extracted: List[Fact] = []
+            valid_kinds = ("rule", "preference", "fact", "milestone", "todo", "intent", "procedural")
 
             for item in facts_list:
                 content = str(item.get("content", "")).strip()
                 if not content or len(content) < 4:
                     continue
 
-                kind = str(item.get("kind", "fact")).lower()
-                if kind not in ("rule", "preference", "fact", "milestone", "todo"):
+                kind = str(item.get("kind", "fact")).lower().strip()
+                if kind not in valid_kinds:
                     kind = "fact"
 
-                cat = str(item.get("category", "general"))
+                scope = str(item.get("scope", "user")).lower().strip()
+                if scope not in ("user", "agent", "session"):
+                    scope = "user"
+
+                cat = str(item.get("category", "general")).strip()[:48] or "general"
                 imp = float(item.get("importance", 0.7))
                 cue = str(item.get("cue", "")) or content[:30]
+                entities = [
+                    str(e).strip()[:60]
+                    for e in (item.get("entities") or [])[:4]
+                    if str(e).strip()
+                ]
+                edges = [
+                    ed for ed in (item.get("edges") or [])[:4]
+                    if isinstance(ed, dict) and ed.get("source") and ed.get("target")
+                ]
 
-                extracted.append(
-                    Fact(
-                        content=content,
-                        category=cat,
-                        kind=kind,
-                        importance=max(0.1, min(1.0, imp)),
-                        confidence=0.95,
-                        source="llm_extraction",
-                        cue=cue,
-                        tags=[cat, kind]
-                    )
+                fact_obj = Fact(
+                    content=content,
+                    category=cat,
+                    kind=kind,
+                    scope=scope,
+                    importance=max(0.1, min(1.0, imp)),
+                    confidence=0.95,
+                    source="llm_extraction",
+                    cue=cue,
+                    tags=[cat, kind, scope],
+                    entities=entities,
                 )
+                if edges:
+                    self._pending_edges[self._normalize(content)] = edges
+                extracted.append(fact_obj)
 
-            if extracted:
+            # Если Фаза 1 осознанно вернула {"facts": []}, не тратим ещё вызов
+            if isinstance(facts_list, list):
                 return extracted
         except Exception as e:
             logger.debug(f"LLM fact extraction fallback to heuristic: {e}")
 
         return self.extract_facts_heuristic(user_message)
+
+    async def _top_similar_for_candidate(self, fact: Fact, active: List[Fact], limit: int = 5) -> List[Fact]:
+        found: Dict[str, Fact] = {}
+        try:
+            items = await self.store.recall_facts(fact.content, limit=limit, include_graph_hops=False)
+            for it in items or []:
+                f = getattr(it, "fact", None)
+                if f is not None and f.status == "active":
+                    found[f.id] = f
+        except Exception:
+            pass
+        if len(found) < limit:
+            cand_terms = set(self._normalize(fact.content).split())
+            scored: List[Tuple[float, Fact]] = []
+            for item in active:
+                if item.id in found:
+                    continue
+                old_terms = set(self._normalize(item.content).split())
+                if not cand_terms or not old_terms:
+                    continue
+                jac = len(cand_terms & old_terms) / len(cand_terms | old_terms)
+                if jac >= 0.2 or item.kind == fact.kind:
+                    scored.append((jac + (0.1 if item.kind == fact.kind else 0.0), item))
+            scored.sort(key=lambda x: x[0], reverse=True)
+            for _, item in scored[: max(0, limit - len(found))]:
+                found[item.id] = item
+        return list(found.values())[:limit]
+
+    async def _persist_fact_edges(self, fact: Fact) -> None:
+        edges = self._pending_edges.pop(self._normalize(fact.content), None)
+        if edges and hasattr(self.store, "link_entities_for_fact"):
+            try:
+                await self.store.link_entities_for_fact(fact, edges=edges)
+            except Exception as exc:
+                logger.debug("Entity edge linking failed: %s", exc)
+
+    async def consolidate_candidates_llm(
+        self,
+        candidates: List[Fact],
+        active: List[Fact],
+        llm_client: Optional[Any] = None,
+    ) -> List[str]:
+        """
+        Фаза 2 Mem0-консолидации: одним пакетным JSON-вызовом решает для каждого кандидата
+        ADD | UPDATE | SUPERSEDE | RETRACT | NOOP относительно top-5 похожих активных фактов.
+        """
+        if not candidates:
+            return []
+
+        saved_ids: List[str] = []
+        active_list = list(active)
+        decisions: Dict[int, Dict[str, Any]] = {}
+
+        if llm_client is not None and active_list:
+            cand_blocks: List[Dict[str, Any]] = []
+            allowed_target_ids: set = set()
+            for idx, cand in enumerate(candidates):
+                similar = await self._top_similar_for_candidate(cand, active_list, limit=5)
+                for s in similar:
+                    allowed_target_ids.add(s.id)
+                cand_blocks.append({
+                    "idx": idx,
+                    "content": cand.content,
+                    "kind": cand.kind,
+                    "scope": cand.scope,
+                    "similar_active": [
+                        {"id": s.id, "kind": s.kind, "scope": s.scope, "content": s.content}
+                        for s in similar
+                    ],
+                })
+
+            if allowed_target_ids:
+                prompt = (
+                    "Сравни новые факты с уже сохранёнными похожими и выбери ровно одно действие на каждый idx:\n"
+                    "- ADD: принципиально новый факт;\n"
+                    "- UPDATE: уточняет/дополняет старый факт без противоречия (нужны target_id и merged_content);\n"
+                    "- SUPERSEDE: старый факт сменился/устарел (нужен target_id);\n"
+                    "- RETRACT: игрок опроверг старый факт или назвал ошибкой (нужен target_id и reason);\n"
+                    "- NOOP: смысл уже полностью сохранён в target_id.\n\n"
+                    f"Входные данные: {json.dumps(cand_blocks, ensure_ascii=False)}\n\n"
+                    'Верни ТОЛЬКО JSON: {"decisions": [{"idx": 0, "op": "ADD|UPDATE|SUPERSEDE|RETRACT|NOOP", '
+                    '"target_id": null, "merged_content": null, "reason": null}]}'
+                )
+                try:
+                    raw = await llm_client.generate(
+                        [{"role": "user", "content": prompt}],
+                        temperature=0.05,
+                        max_tokens=700,
+                    )
+                    clean_json = re.sub(r'^```json\s*|\s*```$', '', raw.strip(), flags=re.IGNORECASE)
+                    parsed = json.loads(clean_json)
+                    for dec in parsed.get("decisions", []):
+                        idx_val = dec.get("idx")
+                        if isinstance(idx_val, int) and 0 <= idx_val < len(candidates):
+                            tid = dec.get("target_id")
+                            if tid is not None and tid not in allowed_target_ids:
+                                dec["target_id"] = None
+                            decisions[idx_val] = dec
+                except Exception as exc:
+                    logger.debug("Phase 2 LLM consolidation fallback to deterministic: %s", exc)
+
+        for idx, fact in enumerate(candidates):
+            dec = decisions.get(idx)
+            op = str((dec or {}).get("op") or "").upper().strip()
+            target_id = (dec or {}).get("target_id")
+
+            # Детерминированная страховка: точный дубль всегда NOOP
+            normalized = self._normalize(fact.content)
+            exact_dup = next(
+                (item for item in active_list if item.kind == fact.kind and self._normalize(item.content) == normalized),
+                None,
+            )
+            if exact_dup is not None:
+                saved_ids.append(exact_dup.id)
+                continue
+
+            if op == "NOOP" and target_id:
+                saved_ids.append(target_id)
+                continue
+
+            if op == "UPDATE" and target_id and hasattr(self.store, "update_fact"):
+                merged = str(dec.get("merged_content") or fact.content).strip()
+                if await self.store.update_fact(
+                    target_id,
+                    merged,
+                    importance=fact.importance,
+                    tags=fact.tags,
+                    entities=fact.entities,
+                ):
+                    await self._persist_fact_edges(fact.model_copy(update={"id": target_id}))
+                    saved_ids.append(target_id)
+                    continue
+
+            if op == "SUPERSEDE" and target_id:
+                try:
+                    new_id = await self.store.supersede_fact(target_id, fact)
+                    await self._persist_fact_edges(fact)
+                    saved_ids.append(new_id)
+                    active_list = [item for item in active_list if item.id != target_id]
+                    active_list.insert(0, fact)
+                    continue
+                except ValueError:
+                    pass
+
+            if op == "RETRACT" and target_id:
+                reason = str(dec.get("reason") or "Опровергнуто в диалоге")[:120]
+                if await self.store.retract_fact(target_id, reason):
+                    active_list = [item for item in active_list if item.id != target_id]
+                    continue
+
+            # Deterministic fallback (used when LLM skipped/absent or op == ADD)
+            corrected = self._find_correction(fact, active_list)
+            if corrected is not None:
+                try:
+                    new_id = await self.store.supersede_fact(corrected.id, fact)
+                except ValueError:
+                    new_id = await self.store.remember_fact(fact)
+                await self._persist_fact_edges(fact)
+                saved_ids.append(new_id)
+                active_list = [item for item in active_list if item.id != corrected.id]
+                active_list.insert(0, fact)
+                continue
+
+            new_id = await self.store.remember_fact(fact)
+            await self._persist_fact_edges(fact)
+            saved_ids.append(new_id)
+            active_list.insert(0, fact)
+
+        return saved_ids
 
     async def process_turn(
         self,
@@ -172,51 +374,25 @@ class MemoryConsolidator:
         llm_client: Optional[Any] = None
     ) -> List[str]:
         """
-        Обрабатывает завершённый диалоговый ход:
-        1. Извлекает факты (LLM или эвристика).
-        2. Проверяет замещение старых фактов (supersedes).
-        3. Сохраняет факты в SQLiteMemoryStore.
-        4. Обновляет Core Memory.
+        Mem0-style 2-фазная обработка завершённого хода (бюджет <= 2 LLM-вызова):
+        0 вызовов на пустые/маркерные реплики;
+        1 вызов если новых фактов не найдено;
+        2 вызова если есть кандидаты для сравнения с памятью.
         """
-        is_nonverbal_marker = (
-            user_message.strip().startswith("[") and user_message.strip().endswith("]")
-        )
-        if is_nonverbal_marker:
-            extracted = []
-        elif llm_client is not None and len(user_message.strip()) >= 6:
+        stripped = (user_message or "").strip()
+        is_nonverbal_marker = stripped.startswith("[") and stripped.endswith("]")
+        if is_nonverbal_marker or len(stripped) < 3:
+            extracted: List[Fact] = []
+        elif llm_client is not None and len(stripped) >= 6:
             extracted = await self.extract_facts_llm_async(user_message, monika_reply, llm_client)
         else:
             extracted = self.extract_facts_heuristic(user_message)
 
         saved_fact_ids: List[str] = []
+        if extracted:
+            active = await self.store.list_active_facts(limit=200)
+            saved_fact_ids = await self.consolidate_candidates_llm(extracted, active, llm_client=llm_client)
 
-        active = await self.store.list_active_facts(limit=200)
-        for fact in extracted:
-            normalized = self._normalize(fact.content)
-            duplicate = next(
-                (item for item in active if item.kind == fact.kind
-                 and self._normalize(item.content) == normalized),
-                None,
-            )
-            if duplicate is not None:
-                saved_fact_ids.append(duplicate.id)
-                continue
-
-            corrected = self._find_correction(fact, active)
-            if corrected is not None:
-                try:
-                    new_id = await self.store.supersede_fact(corrected.id, fact)
-                except ValueError:
-                    new_id = await self.store.remember_fact(fact)
-                saved_fact_ids.append(new_id)
-                active = [item for item in active if item.id != corrected.id]
-                continue
-
-            saved_fact_ids.append(await self.store.remember_fact(fact))
-            active.insert(0, fact)
-
-        # Core Memory is a projection of active facts, not an append-only log:
-        # superseded or retracted statements must disappear from the prompt.
         core = await self.store.get_core_memory()
         updated = False
 
@@ -237,10 +413,8 @@ class MemoryConsolidator:
             updated = True
 
         memory_facts = await self.store.list_active_facts(
-            kinds=["preference", "rule"], limit=16
+            kinds=["preference", "rule", "intent", "procedural"], limit=20
         )
-        # Preserve named base profile keys (MAS import, geolocation, etc.) and
-        # synchronize dynamic 8-hex fact keys from active truth.
         preserved_named = {
             k: v
             for k, v in core.active_player_preferences.items()
@@ -249,7 +423,7 @@ class MemoryConsolidator:
         dynamic_prefs = {
             fact.id[:8]: fact.content
             for fact in memory_facts
-            if fact.source != "MAS_SAVE"
+            if fact.source != "MAS_SAVE" and fact.scope != "session"
         }
         rebuilt = {**preserved_named, **dynamic_prefs}
         if rebuilt != core.active_player_preferences:
@@ -260,6 +434,103 @@ class MemoryConsolidator:
             await self.store.update_core_memory(core)
 
         return saved_fact_ids
+
+    async def consolidate_activity_session(
+        self,
+        *,
+        session_summary: str,
+        app_name: str,
+        kind: str = "work",
+        duration_minutes: float = 0.0,
+        llm_client: Optional[Any] = None,
+    ) -> List[str]:
+        """Превращает завершённую сессию активности ПК в procedural/intent/fact без плодения дублей."""
+        clean_app = (app_name or "").strip()[:80]
+        clean_sum = (session_summary or "").strip()[:240]
+        if not clean_app or duration_minutes < 10.0:
+            return []
+
+        fact_kind = "intent" if kind == "work" else ("procedural" if duration_minutes >= 45 else "fact")
+        content = f"Игрок работает над проектом в {clean_app}: {clean_sum}" if fact_kind == "intent" else (
+            f"Игрок проводит время за {clean_app} ({int(round(duration_minutes))} мин)"
+        )
+        cand = Fact(
+            content=content,
+            category="projects" if fact_kind == "intent" else "interests",
+            kind=fact_kind,
+            scope="user",
+            importance=0.65,
+            confidence=0.85,
+            source="perception_session",
+            cue=clean_app[:40],
+            tags=[fact_kind, clean_app.lower()],
+            entities=[clean_app],
+        )
+        active = await self.store.list_active_facts(limit=200)
+        return await self.consolidate_candidates_llm([cand], active, llm_client=llm_client)
+
+    async def deduplicate_active_facts(
+        self,
+        llm_client: Optional[Any] = None,
+        *,
+        dry_run: bool = True,
+    ) -> Dict[str, Any]:
+        """Находит и (при dry_run=False) склеивает похожие активные факты через supersede_fact/update_fact."""
+        active = await self.store.list_active_facts(limit=300)
+        stop = {"игрок", "моника", "очень", "всегда", "это", "что", "для"}
+        clusters: List[List[Fact]] = []
+        used = set()
+
+        def _terms(txt: str) -> set:
+            return {w[:max(4, len(w) - 2)] if len(w) >= 5 else w for w in self._normalize(txt).split() if len(w) >= 3} - stop
+
+        for i, f1 in enumerate(active):
+            if f1.id in used:
+                continue
+            t1 = _terms(f1.content)
+            if not t1:
+                continue
+            group = [f1]
+            for f2 in active[i + 1:]:
+                if f2.id in used or f2.kind != f1.kind or f2.scope != f1.scope:
+                    continue
+                if self._negated(f1.content) != self._negated(f2.content):
+                    continue
+                t2 = _terms(f2.content)
+                if not t2:
+                    continue
+                jac = len(t1 & t2) / len(t1 | t2)
+                if jac >= 0.55:
+                    group.append(f2)
+            if len(group) > 1:
+                for g in group:
+                    used.add(g.id)
+                clusters.append(group)
+
+        merged_preview: List[Dict[str, Any]] = []
+        applied = 0
+        for group in clusters:
+            group_sorted = sorted(group, key=lambda x: (x.importance, len(x.content), x.created_at), reverse=True)
+            keeper = group_sorted[0]
+            dups = group_sorted[1:]
+            merged_preview.append({
+                "keeper_id": keeper.id,
+                "keeper_content": keeper.content,
+                "kind": keeper.kind,
+                "scope": keeper.scope,
+                "duplicates": [{"id": d.id, "content": d.content} for d in dups],
+            })
+            if not dry_run:
+                for d in dups:
+                    if await self.store.retract_fact(d.id, f"Дубль объединён с {keeper.id[:8]}"):
+                        applied += 1
+
+        return {
+            "dry_run": dry_run,
+            "clusters_found": len(merged_preview),
+            "duplicates_removed": applied,
+            "clusters": merged_preview,
+        }
 
     @staticmethod
     def _normalize(text: str) -> str:

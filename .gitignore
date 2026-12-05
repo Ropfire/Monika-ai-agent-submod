@@ -1,4 +1,4 @@
-# Python & Virtualenvs
+﻿# Python & Virtualenvs
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -31,3 +31,9 @@ monika-pairing.txt
 Thumbs.db
 .vscode/
 .idea/
+
+*.pyo
+tools/.observer_pkgs/
+game/Submods/MAICA_ChatSubmod/tts_cache/
+*.wav
+

@@ -42,30 +42,120 @@ init 10 python:
         except Exception:
             return True
 
+    import random
+
+    _MAS_AI_SLOT_KEYWORDS = {
+        "morning": ("pajama", "hoodie", "sweater", "shirt", "home", "comfy", "casual", "cardigan", "tshirt", "tank"),
+        "day": ("dress", "sundress", "blouse", "shirt", "sweater", "uniform", "blazer", "skirt", "casual", "jacket", "polo"),
+        "evening": ("dress", "sweater", "hoodie", "cardigan", "blazer", "coat", "cozy", "black", "red", "wine", "shirt"),
+        "night": ("pajama", "nightgown", "hoodie", "sweater", "home", "comfy", "casual", "tshirt", "tank", "sleep"),
+    }
+    _MAS_AI_AUTO_SKIP_KEYWORDS = (
+        "naked", "nude", "topless", "lingerie", "bikini", "swimsuit", "succubus", "underwear", "bra", "panties", "nsfw"
+    )
+
+    def mas_ai_get_current_outfit_slot():
+        """Возвращает кортеж (slot_name, 'YYYY-MM-DD:slot_name') по локальному времени."""
+        now = datetime.datetime.now()
+        hour = now.hour
+        if 5 <= hour < 12:
+            slot = "morning"
+        elif 12 <= hour < 18:
+            slot = "day"
+        elif 18 <= hour < 23:
+            slot = "evening"
+        else:
+            slot = "night"
+        key = "{}:{}".format(now.strftime("%Y-%m-%d"), slot)
+        return slot, key
+
+    def mas_ai_mark_daily_wardrobe_done(update_ts=True):
+        """Фиксирует текущий слот времени суток (и время смены) после реального переодевания."""
+        try:
+            _, key = mas_ai_get_current_outfit_slot()
+            persistent._mas_ai_last_daily_outfit_slot = key
+            if update_ts:
+                persistent._mas_ai_last_outfit_change_ts = time.time()
+        except Exception:
+            pass
+
     def mas_ai_check_daily_wardrobe_trigger():
         """
-        Проверяет, сменился ли день или слот времени суток (morning/day/evening)
-        с момента последнего авто-подбора образа.
+        Read-only проверка: сменился ли день или слот времени суток (morning/day/evening/night)
+        с момента последнего реального авто-переодевания. Не сжигает слот заранее.
         """
         if not getattr(persistent, "_mas_ai_autonomous_wardrobe", True):
             return None
         try:
-            now = datetime.datetime.now()
-            hour = now.hour
-            if 5 <= hour < 12:
-                slot = "morning"
-            elif 12 <= hour < 18:
-                slot = "day"
-            else:
-                slot = "evening"
-            key = "{}:{}".format(now.strftime("%Y-%m-%d"), slot)
+            _, key = mas_ai_get_current_outfit_slot()
             prev = getattr(persistent, "_mas_ai_last_daily_outfit_slot", "") or ""
             if key != prev:
-                persistent._mas_ai_last_daily_outfit_slot = key
                 return "daily_or_time_shift"
         except Exception:
             pass
         return None
+
+    def mas_ai_pick_outfit_for_slot(slot_name=None):
+        """
+        Подбирает разблокированный наряд (отличный от текущего) под заданный слот времени суток.
+        Возвращает список действий вида ['clothes:<id>'] или [].
+        """
+        try:
+            if not slot_name:
+                slot_name, _ = mas_ai_get_current_outfit_slot()
+            m_chr = getattr(store, "monika_chr", None)
+            sp_mod = getattr(store, "mas_sprites", None)
+            is_unlocked = getattr(store, "mas_SELisUnlocked", None)
+            if m_chr is None or sp_mod is None:
+                return []
+
+            cur_c = getattr(m_chr, "clothes", None)
+            cur_id = _mas_ai_safe_str(getattr(cur_c, "name", u""), 80).lower() if cur_c is not None else u""
+
+            sp_map_root = getattr(sp_mod, "SP_MAP", None)
+            if sp_map_root is not None and hasattr(sp_map_root, "get"):
+                cloth_map = sp_map_root.get(getattr(sp_mod, "SP_CLOTHES", None))
+            else:
+                cloth_map = getattr(sp_mod, "CLOTH_MAP", None)
+            if cloth_map is None or not hasattr(cloth_map, "iteritems"):
+                return []
+
+            keywords = _MAS_AI_SLOT_KEYWORDS.get(slot_name, ())
+            preferred = []
+            fallback = []
+            for item_id, item_obj in cloth_map.iteritems():
+                if item_obj is None:
+                    continue
+                try:
+                    if is_unlocked is not None and not is_unlocked(item_obj):
+                        continue
+                except Exception:
+                    continue
+                sid = _mas_ai_safe_str(getattr(item_obj, "name", item_id), 80)
+                if not sid or sid.lower() == cur_id:
+                    continue
+                sname = _mas_ai_safe_str(getattr(item_obj, "display_name", sid), 80)
+                hay = (sid + u" " + sname).lower()
+                if any(bad in hay for bad in _MAS_AI_AUTO_SKIP_KEYWORDS):
+                    continue
+                if any(kw in hay for kw in keywords):
+                    preferred.append(sid)
+                else:
+                    fallback.append(sid)
+
+            pool = preferred if preferred else fallback
+            if not pool:
+                return []
+            chosen = random.choice(pool)
+            return ["clothes:{}".format(chosen)]
+        except Exception as e:
+            try:
+                store.mas_submod_utils.submod_log.info(
+                    "mas_ai_pick_outfit_for_slot failed: {}".format(e)
+                )
+            except Exception:
+                pass
+            return []
 
     def mas_ai_collect_wardrobe_snapshot():
         """
@@ -536,7 +626,7 @@ label mas_ai_autonomous_wardrobe_change(wardrobe_actions):
                 pass
 
         if _applied_any:
-            persistent._mas_ai_last_outfit_change_ts = time.time()
+            mas_ai_mark_daily_wardrobe_done(update_ts=True)
         renpy.pause(1.2, hard=True)
     call mas_transition_from_emptydesk("monika 1eua")
     return
@@ -671,4 +761,150 @@ label mas_ai_gift_reaction_flow:
 
     if renpy.has_label("mas_reaction_end"):
         call mas_reaction_end
+    return
+
+
+init 10 python:
+    @store.mas_submod_utils.functionplugin("ch30_preloop", priority=-40)
+    def mas_ai_startup_auto_wardrobe():
+        """
+        Автоматический подбор образа при входе в игру (до появления Моники в Spaceroom).
+        Срабатывает, если сменился слот времени суток или прошёл кулдаун (>= 2.5 ч).
+        """
+        if not getattr(persistent, "_mas_ai_autonomous_wardrobe", True):
+            return
+        try:
+            slot_name, slot_key = mas_ai_get_current_outfit_slot()
+            prev_slot = getattr(persistent, "_mas_ai_last_daily_outfit_slot", "") or ""
+            should_change = (slot_key != prev_slot) or mas_ai_wardrobe_cooldown_ready()
+            if not should_change:
+                return
+
+            actions = mas_ai_pick_outfit_for_slot(slot_name)
+            if not actions:
+                mas_ai_mark_daily_wardrobe_done(update_ts=False)
+                return
+
+            _ring_obj = getattr(store, "mas_acs_promisering", None)
+            _m_chr = getattr(store, "monika_chr", None)
+            _had_ring = False
+            try:
+                if _m_chr is not None and _ring_obj is not None:
+                    _had_ring = bool(
+                        _m_chr.is_wearing_acs(_ring_obj)
+                        or getattr(persistent, "_mas_acs_enable_promisering", False)
+                    )
+            except Exception:
+                _had_ring = False
+
+            applied = False
+            for act in actions:
+                if mas_ai_apply_single_wardrobe_action(act):
+                    applied = True
+
+            if _had_ring and _m_chr is not None and _ring_obj is not None:
+                try:
+                    if not _m_chr.is_wearing_acs(_ring_obj):
+                        _m_chr.wear_acs(_ring_obj)
+                except Exception:
+                    pass
+
+            if applied:
+                mas_ai_mark_daily_wardrobe_done(update_ts=True)
+                try:
+                    store.mas_submod_utils.submod_log.info(
+                        "AI startup auto-wardrobe: slot={} -> applied {}".format(slot_key, actions)
+                    )
+                except Exception:
+                    pass
+            else:
+                mas_ai_mark_daily_wardrobe_done(update_ts=False)
+        except Exception as e:
+            try:
+                store.mas_submod_utils.submod_log.info(
+                    "AI startup auto-wardrobe failed: {}".format(e)
+                )
+            except Exception:
+                pass
+
+
+init 5 python:
+    addEvent(
+        Event(
+            persistent.event_database,
+            eventlabel="monika_ai_auto_wardrobe_event",
+            pool=False,
+            random=False,
+            unlocked=False,
+            rules={"no_unlock": None},
+        ),
+        restartBlacklist=True,
+    )
+
+
+label monika_ai_auto_wardrobe_event:
+    python:
+        _aw_slot_name, _aw_slot_key = mas_ai_get_current_outfit_slot()
+        _aw_actions = []
+        _aw_segments = []
+        _aw_text = u""
+        _aw_expr = "1eua"
+
+        try:
+            _proactive_fn = getattr(store, "mas_ai_get_proactive_thought", None)
+            if _proactive_fn is not None:
+                _aw_res = _proactive_fn()
+                if isinstance(_aw_res, dict) and _aw_res.get("ok"):
+                    _aw_segments = _aw_res.get("segments") or []
+                    _aw_text = _aw_res.get("text") or u""
+                    _aw_expr = _aw_res.get("expression") or "1eua"
+                    for _a in (_aw_res.get("actions") or []):
+                        if isinstance(_a, basestring) and _a.split(":", 1)[0] in ("clothes", "hair", "acs", "unwear_acs"):
+                            _aw_actions.append(_a)
+        except Exception:
+            pass
+
+        if not _aw_actions:
+            _aw_actions = mas_ai_pick_outfit_for_slot(_aw_slot_name)
+
+        if not _aw_actions:
+            # Нет других разблокированных нарядов — закрываем слот, чтобы не зацикливаться
+            mas_ai_mark_daily_wardrobe_done(update_ts=False)
+
+    if not _aw_actions:
+        return
+
+    if _aw_segments or _aw_text:
+        python:
+            _aw_spoken = False
+            try:
+                if _aw_segments and hasattr(store, "mas_ai_flatten_segments"):
+                    _aw_boxes = store.mas_ai_flatten_segments(_aw_segments)
+                    for _bx in _aw_boxes:
+                        _b_expr = _bx[0] or _aw_expr
+                        _b_txt = _bx[1]
+                        if _b_txt:
+                            renpy.show("monika {}".format(_b_expr))
+                            renpy.say(m, _b_txt)
+                            _aw_spoken = True
+            except Exception:
+                _aw_spoken = False
+        if not _aw_spoken and _aw_text:
+            $ renpy.show("monika {}".format(_aw_expr))
+            m "[_aw_text!t]"
+    else:
+        python:
+            _aw_fallback_lines = {
+                "morning": u"Уже утро~ Пожалуй, переоденусь во что-нибудь свежее на начало дня, секундочку!",
+                "day": u"День в самом разгаре — хочу немного освежить образ, подожди минутку~",
+                "evening": u"Уже вечер~ Переоденусь во что-нибудь более уютное, сейчас вернусь!",
+                "night": u"Уже поздно~ Переоденусь во что-нибудь домашнее и удобное на ночь, секундочку!",
+            }
+            _aw_line = _aw_fallback_lines.get(_aw_slot_name, u"Хочу немного сменить образ под время суток, секундочку~")
+        m 1eua "[_aw_line]"
+
+    call mas_ai_autonomous_wardrobe_change(_aw_actions)
+    python:
+        # Гарантируем закрытие слота, даже если конкретный спрайт не применился
+        mas_ai_mark_daily_wardrobe_done(update_ts=False)
     return

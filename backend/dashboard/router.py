@@ -16,14 +16,16 @@ from backend.memory.models import CoreMemoryBlock, Fact
 
 logger = logging.getLogger("monika.dashboard")
 
-VALID_FACT_KINDS = ("rule", "preference", "fact", "milestone", "todo", "topic_ref")
+VALID_FACT_KINDS = ("rule", "preference", "fact", "milestone", "todo", "topic_ref", "intent", "procedural")
+VALID_FACT_SCOPES = ("user", "agent", "session")
 MAX_DIARY_READ_BYTES = 512 * 1024
 MAX_AUDIT_READ_BYTES = 1024 * 1024
 
 
 class CreateFactRequest(BaseModel):
     content: str = Field(..., min_length=1, max_length=2000)
-    kind: Literal["rule", "preference", "fact", "milestone", "todo", "topic_ref"] = "fact"
+    kind: Literal["rule", "preference", "fact", "milestone", "todo", "topic_ref", "intent", "procedural"] = "fact"
+    scope: Literal["user", "agent", "session"] = "user"
     category: str = Field(default="general", min_length=1, max_length=64)
     importance: float = Field(default=0.7, ge=0.0, le=1.0)
     cue: Optional[str] = Field(default=None, max_length=200)
@@ -332,20 +334,89 @@ def _safe_perception_status(perception_service: Any, cfg: Any = None) -> Dict[st
             "source_mode": getattr(p_cfg, "source_mode", None),
             "latest": {},
             "latest_text": "",
+            "dwell": {},
         }
     try:
         latest = perception_service.latest() if hasattr(perception_service, "latest") else {}
         latest_text = perception_service.latest_text() if hasattr(perception_service, "latest_text") else ""
+        dwell = (
+            perception_service.dwell_tracker.snapshot()
+            if hasattr(perception_service, "dwell_tracker") and perception_service.dwell_tracker is not None
+            else {}
+        )
         return {
             "available": True,
             "enabled": True,
             "source_mode": getattr(perception_service, "source_mode", getattr(p_cfg, "source_mode", None)),
             "latest": dict(latest) if isinstance(latest, dict) else {},
             "latest_text": str(latest_text or ""),
+            "dwell": dwell,
         }
     except Exception:
         logger.warning("Failed to inspect perception_service", exc_info=True)
-        return {"available": False, "enabled": enabled, "source_mode": None, "latest": {}, "latest_text": ""}
+        return {"available": False, "enabled": enabled, "source_mode": None, "latest": {}, "latest_text": "", "dwell": {}}
+
+
+async def _safe_vision_status(vision_analyzer: Any) -> Dict[str, Any]:
+    if vision_analyzer is None:
+        return {
+            "available": False,
+            "enabled": False,
+            "active": False,
+            "privacy_mode": False,
+            "proactive_cooldown_seconds": 900,
+        }
+    try:
+        st = await _maybe_await(vision_analyzer.status())
+        if isinstance(st, dict):
+            return {"available": True, **st}
+    except Exception:
+        logger.warning("Failed to inspect vision_analyzer.status()", exc_info=True)
+    return {"available": False, "enabled": False, "active": False, "privacy_mode": False}
+
+
+async def _safe_sessions_status(session_manager: Any, memory_store: Any) -> Dict[str, Any]:
+    data: Dict[str, Any] = {
+        "available": session_manager is not None,
+        "active_session": None,
+        "recent_completed": [],
+        "persisted_sessions": [],
+        "proactive_cooldown_seconds": 900,
+    }
+    if session_manager is not None and hasattr(session_manager, "snapshot_status"):
+        try:
+            snap = session_manager.snapshot_status()
+            if isinstance(snap, dict):
+                data.update(snap)
+        except Exception:
+            logger.warning("Failed to inspect session_manager.snapshot_status()", exc_info=True)
+    if memory_store is not None and hasattr(memory_store, "get_recent_activity_sessions"):
+        try:
+            persisted = await memory_store.get_recent_activity_sessions(limit=8)
+            data["persisted_sessions"] = persisted or []
+        except Exception:
+            logger.debug("Failed to read persisted activity_sessions", exc_info=True)
+    return data
+
+
+async def _safe_smarthome_status(smarthome_service: Any) -> Dict[str, Any]:
+    if smarthome_service is None:
+        return {
+            "available": False,
+            "enabled": False,
+            "configured": False,
+            "rest_connected": False,
+            "ws_connected": False,
+            "policy_mode": "allow_all",
+            "recent_events": [],
+        }
+    try:
+        st = await _maybe_await(smarthome_service.status())
+        if isinstance(st, dict):
+            return {"available": True, **st}
+    except Exception:
+        logger.warning("Failed to inspect smarthome_service.status()", exc_info=True)
+    return {"available": False, "enabled": False, "configured": False}
 
 
 async def _count_store_items(memory_store: Any) -> Tuple[int, int]:
@@ -525,6 +596,9 @@ def dashboard_router(deps_provider: Callable[[], Any]) -> APIRouter:
             "idle": await _safe_idle_status(_dep(deps, "idle_loop")),
             "telegram": await _safe_telegram_status(_dep(deps, "telegram_bridge")),
             "perception": _safe_perception_status(_dep(deps, "perception_service"), cfg),
+            "vision": await _safe_vision_status(_dep(deps, "vision_analyzer")),
+            "activity_sessions": await _safe_sessions_status(_dep(deps, "session_manager"), store),
+            "smarthome": await _safe_smarthome_status(_dep(deps, "smarthome_service")),
             "counts": {
                 "facts": facts_count,
                 "episodes": episodes_count,
@@ -537,7 +611,9 @@ def dashboard_router(deps_provider: Callable[[], Any]) -> APIRouter:
     async def list_or_search_facts(
         q: str = "",
         kind: Optional[str] = None,
+        scope: Optional[str] = None,
         category: Optional[str] = None,
+        include_history: bool = False,
         limit: int = Query(default=50, ge=1, le=200),
     ):
         deps = _resolve_deps(deps_provider)
@@ -549,29 +625,53 @@ def dashboard_router(deps_provider: Callable[[], Any]) -> APIRouter:
         if clean_kind is not None and clean_kind not in VALID_FACT_KINDS:
             raise HTTPException(status_code=400, detail="Неизвестный тип факта")
 
+        clean_scope = (scope or "").strip().lower() or None
+        if clean_scope is not None and clean_scope != "all" and clean_scope not in VALID_FACT_SCOPES:
+            raise HTTPException(status_code=400, detail="Неизвестный скоуп факта")
+
         clean_cat = (category or "").strip() or None
         query_text = (q or "").strip()
 
         results: List[Dict[str, Any]] = []
         if query_text:
-            fetch_limit = min(200, limit * 3) if clean_kind else limit
-            items = await store.recall_facts(query=query_text, limit=fetch_limit, category=clean_cat)
+            fetch_limit = min(200, limit * 3) if (clean_kind or clean_scope) else limit
+            try:
+                items = await store.recall_facts(
+                    query=query_text,
+                    limit=fetch_limit,
+                    category=clean_cat,
+                    scope=clean_scope,
+                    kinds=[clean_kind] if clean_kind else None,
+                )
+            except TypeError:
+                items = await store.recall_facts(query=query_text, limit=fetch_limit, category=clean_cat)
             for item in items:
                 if clean_kind and item.fact.kind != clean_kind:
+                    continue
+                if clean_scope and clean_scope != "all" and getattr(item.fact, "scope", "user") != clean_scope:
                     continue
                 payload = item.fact.model_dump(mode="json")
                 payload["score"] = item.score
                 payload["recency_score"] = item.recency_score
                 payload["importance_score"] = item.importance_score
                 payload["relevance_score"] = item.relevance_score
+                payload["graph_boost"] = getattr(item, "graph_boost", 0.0)
                 results.append(payload)
                 if len(results) >= limit:
                     break
         else:
-            facts = await store.list_active_facts(
-                kinds=[clean_kind] if clean_kind else None,
-                limit=limit if not clean_cat else min(200, limit * 3),
-            )
+            try:
+                facts = await store.list_active_facts(
+                    kinds=[clean_kind] if clean_kind else None,
+                    limit=limit if not clean_cat else min(200, limit * 3),
+                    scope=clean_scope,
+                    include_history=include_history,
+                )
+            except TypeError:
+                facts = await store.list_active_facts(
+                    kinds=[clean_kind] if clean_kind else None,
+                    limit=limit if not clean_cat else min(200, limit * 3),
+                )
             for fact in facts:
                 if clean_cat and fact.category != clean_cat:
                     continue
@@ -583,6 +683,8 @@ def dashboard_router(deps_provider: Callable[[], Any]) -> APIRouter:
             "status": "ok",
             "query": query_text,
             "kind": clean_kind or "",
+            "scope": clean_scope or "",
+            "include_history": include_history,
             "count": len(results),
             "facts": results,
         }
@@ -601,6 +703,7 @@ def dashboard_router(deps_provider: Callable[[], Any]) -> APIRouter:
         fact = Fact(
             content=clean_content,
             kind=req.kind,
+            scope=req.scope,
             category=req.category.strip() or "general",
             importance=req.importance,
             source="user_input",
@@ -613,6 +716,54 @@ def dashboard_router(deps_provider: Callable[[], Any]) -> APIRouter:
             "id": fact_id,
             "fact": fact.model_dump(mode="json"),
         }
+
+    @router.get("/api/memory/facts/{fact_id}/history")
+    async def get_fact_history_endpoint(fact_id: str):
+        deps = _resolve_deps(deps_provider)
+        store = _dep(deps, "memory_store")
+        if store is None:
+            raise HTTPException(status_code=503, detail="Хранилище памяти недоступно")
+        if not hasattr(store, "get_fact_history"):
+            return {"fact_id": fact_id, "history": []}
+        chain = await store.get_fact_history(fact_id)
+        if not chain:
+            raise HTTPException(status_code=404, detail="Факт не найден")
+        return {
+            "fact_id": fact_id,
+            "count": len(chain),
+            "history": [f.model_dump(mode="json") for f in chain],
+        }
+
+    @router.get("/api/memory/graph")
+    async def get_memory_graph_endpoint(limit: int = Query(default=100, ge=1, le=300)):
+        deps = _resolve_deps(deps_provider)
+        store = _dep(deps, "memory_store")
+        if store is None:
+            raise HTTPException(status_code=503, detail="Хранилище памяти недоступно")
+        if not hasattr(store, "get_entity_graph"):
+            return {"entities": [], "edges": []}
+        return await store.get_entity_graph(limit=limit)
+
+    @router.post("/api/memory/deduplicate")
+    async def deduplicate_memory_endpoint(dry_run: bool = Query(default=True)):
+        deps = _resolve_deps(deps_provider)
+        store = _dep(deps, "memory_store")
+        if store is None:
+            raise HTTPException(status_code=503, detail="Хранилище памяти недоступно")
+        from backend.memory.consolidator import MemoryConsolidator
+
+        consolidator = MemoryConsolidator(store)
+        return await consolidator.deduplicate_active_facts(dry_run=dry_run)
+
+    @router.get("/api/memory/export-graphiti")
+    async def export_graphiti_endpoint():
+        deps = _resolve_deps(deps_provider)
+        store = _dep(deps, "memory_store")
+        if store is None:
+            raise HTTPException(status_code=503, detail="Хранилище памяти недоступно")
+        if not hasattr(store, "export_graphiti_snapshot"):
+            raise HTTPException(status_code=501, detail="Экспорт Graphiti не поддерживается")
+        return await store.export_graphiti_snapshot()
 
     @router.post("/api/memory/facts/{fact_id}/retract")
     async def retract_fact(fact_id: str, req: Optional[RetractFactRequest] = None):

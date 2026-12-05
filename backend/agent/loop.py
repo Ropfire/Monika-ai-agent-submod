@@ -6,6 +6,7 @@ import time
 import uuid
 from typing import Dict, Any, Optional, List, Tuple
 
+from backend.agent.anti_repeat import ProactiveAntiRepeat
 from backend.agent.conversation_compact import ConversationCompact
 from backend.agent.daily_life import SpaceroomDailyLife
 from backend.agent.expression_parser import ExpressionParser
@@ -16,6 +17,11 @@ from backend.agent.prompts import (
     format_proactive_prompt,
     format_renpy_emphasis,
 )
+from backend.agent.screen_comment_guard import (
+    filter_proactive_topics_for_prompt,
+    project_screen_history,
+)
+from backend.agent.slop_filter import filter_history_slop
 from backend.embodiment.actions import normalize_actions
 from backend.memory.base import MemoryStore
 from backend.memory.consolidator import MemoryConsolidator
@@ -82,6 +88,15 @@ TOOL_LIVE_LABELS: Dict[str, str] = {
     "list_reminders": "проверяет напоминания...",
     "complete_reminder": "отмечает выполненное дело...",
     "system_info": "смотрит, как там твой компьютер...",
+    "request_screen_glance": "смотрит, что у тебя на экране...",
+    "search_screen_memory": "вспоминает, что было на экране...",
+    "ha_list_devices": "осматривает устройства в доме...",
+    "ha_get_state": "проверяет датчик дома...",
+    "ha_control_device": "переключает устройство дома...",
+    "ha_activate_scene": "включает сценарий умного дома...",
+    "ha_camera_snapshot": "заглядывает в камеру дома...",
+    "capability_search": "ищет дополнительные возможности...",
+    "capability_call": "выполняет действие шлюза...",
     "mas_action": "готовит кое-что в комнате...",
     "read_file": "просматривает файл...",
     "list_dir": "просматривает папку...",
@@ -111,6 +126,8 @@ class AgentLoop:
         idle_loop: Optional[Any] = None,
         vision_analyzer: Optional[Any] = None,
         voice_service: Optional[Any] = None,
+        session_manager: Optional[Any] = None,
+        smarthome_service: Optional[Any] = None,
         lorebook: Optional[WardrobeLorebook] = None,
         default_use_tools: bool = False,
     ):
@@ -128,6 +145,9 @@ class AgentLoop:
         self.idle_loop = idle_loop
         self.vision_analyzer = vision_analyzer
         self.voice_service = voice_service
+        self.session_manager = session_manager
+        self.smarthome_service = smarthome_service
+        self.anti_repeat = ProactiveAntiRepeat()
         self.lorebook = lorebook or WardrobeLorebook()
         diary_dir = getattr(memory_store, "diary_dir", None)
         self.daily_life = SpaceroomDailyLife(cache_dir=diary_dir)
@@ -154,14 +174,33 @@ class AgentLoop:
             return ""
 
     async def _build_system_context(self, *, consume_welcome_back: bool = False) -> str:
-        """Assembles perception, opt-in vision, mood, due reminders, and welcome-back note."""
+        """Assembles current local time, perception, opt-in vision, mood, due reminders, and welcome-back note."""
         blocks: List[str] = []
+
+        try:
+            from backend.tools.weather_and_date import get_date_context
+            dc = get_date_context()
+            blocks.append(
+                "=== ТЕКУЩЕЕ ЛОКАЛЬНОЕ ВРЕМЯ ===\n"
+                f"Сейчас {dc['date']} ({dc['weekday']}), {dc['time']} ({dc['time_of_day']}). Ориентируйся строго на это локальное время."
+            )
+        except Exception:
+            pass
 
         perception_block = self._system_context()
         if perception_block:
             blocks.append(perception_block)
 
-        if self.vision_analyzer is not None:
+        session_block = ""
+        if self.session_manager is not None:
+            try:
+                session_block = self.session_manager.prompt_block()
+                if session_block:
+                    blocks.append(session_block)
+            except Exception:
+                logger.warning("Session manager prompt block unavailable")
+
+        if self.vision_analyzer is not None and "Наблюдения с экрана" not in session_block:
             try:
                 vision_block = self.vision_analyzer.prompt_block()
                 if vision_block:
@@ -184,6 +223,14 @@ class AgentLoop:
                     blocks.append(reminders_block)
             except Exception:
                 logger.warning("Reminders prompt block unavailable")
+
+        if self.smarthome_service is not None:
+            try:
+                sh_block = self.smarthome_service.prompt_block()
+                if sh_block:
+                    blocks.append(sh_block)
+            except Exception:
+                logger.warning("SmartHome prompt block unavailable")
 
         if consume_welcome_back and self.idle_loop is not None:
             try:
@@ -213,11 +260,9 @@ class AgentLoop:
         """
         if not use_tools or self.tool_registry is None:
             self._set_live_status(True, "подбирает слова...")
-            try:
-                text = await self.llm.generate(messages, temperature=temperature)
-                return text, [], []
-            finally:
-                self._set_live_status(False, "")
+            outbound = filter_history_slop(project_screen_history(messages))
+            text = await self.llm.generate(outbound, temperature=temperature)
+            return text, [], []
 
         try:
             specs = (
@@ -231,84 +276,82 @@ class AgentLoop:
         steps_budget = max(1, int(max_steps if max_steps is not None else self.max_tool_steps))
         tools_used: List[str] = []
         queued_actions: List[str] = []
-        conversation = list(messages)
+        conversation = filter_history_slop(project_screen_history(messages))
 
         self._set_live_status(True, "подбирает слова...")
-        try:
-            for step_idx in range(steps_budget):
+        for step_idx in range(steps_budget):
+            try:
+                reply = await self.llm.generate_with_tools(
+                    conversation, specs, temperature=temperature
+                )
+            except Exception as e:
+                logger.warning("generate_with_tools failed: %s; falling back to plain generation", e)
+                break
+
+            calls = reply.get("tool_calls") or []
+            if not calls:
+                if reply.get("content"):
+                    return reply["content"], tools_used, queued_actions
+                break
+
+            bounded_calls = calls[:3]
+            conversation.append({
+                "role": "assistant",
+                "content": reply.get("content") or "",
+                "tool_calls": bounded_calls,
+            })
+            for call in bounded_calls:
+                name = (call.get("function") or {}).get("name", "")
+                raw_args = (call.get("function") or {}).get("arguments") or "{}"
                 try:
-                    reply = await self.llm.generate_with_tools(
-                        conversation, specs, temperature=temperature
-                    )
-                except Exception as e:
-                    logger.warning("generate_with_tools failed: %s; falling back to plain generation", e)
-                    break
-
-                calls = reply.get("tool_calls") or []
-                if not calls:
-                    if reply.get("content"):
-                        return reply["content"], tools_used, queued_actions
-                    break
-
-                bounded_calls = calls[:3]
-                conversation.append({
-                    "role": "assistant",
-                    "content": reply.get("content") or "",
-                    "tool_calls": bounded_calls,
-                })
-                for call in bounded_calls:
-                    name = (call.get("function") or {}).get("name", "")
-                    raw_args = (call.get("function") or {}).get("arguments") or "{}"
+                    arguments = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                except ValueError:
+                    arguments = None
+                if not isinstance(arguments, dict):
+                    result = {"error": "Некорректные аргументы инструмента"}
+                else:
+                    if name and name not in tools_used:
+                        tools_used.append(name)
+                    self._set_live_status(True, TOOL_LIVE_LABELS.get(name, "проверяет детали..."))
                     try:
-                        arguments = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-                    except ValueError:
-                        arguments = None
-                    if not isinstance(arguments, dict):
-                        result = {"error": "Некорректные аргументы инструмента"}
-                    else:
-                        if name and name not in tools_used:
-                            tools_used.append(name)
-                        self._set_live_status(True, TOOL_LIVE_LABELS.get(name, "проверяет детали..."))
-                        try:
-                            result = await self.tool_registry.execute(name, arguments)
-                            if name == "mas_action" and isinstance(result, dict) and result.get("queued") and result.get("action"):
-                                queued_actions.append(str(result["action"]))
-                            log_action(
-                                "agent",
-                                "agent.tool_step",
-                                actor="monika",
-                                details={"step": step_idx + 1, "tool": name, "ok": True},
-                            )
-                        except Exception as exc:
-                            result = {"error": str(exc)}
-                            log_action(
-                                "agent",
-                                "agent.tool_step",
-                                status="error",
-                                actor="monika",
-                                details={"step": step_idx + 1, "tool": name, "error": type(exc).__name__},
-                            )
-                    conversation.append({
-                        "role": "tool",
-                        "tool_call_id": call.get("id", ""),
-                        "content": json.dumps(result, ensure_ascii=False)[:4000],
-                    })
-
-            # Если инструменты выполнились, просим модель сформировать ответ на основе результатов
-            if len(conversation) > len(messages):
-                self._set_live_status(True, "формулирует ответ...")
+                        result = await self.tool_registry.execute(name, arguments)
+                        if name == "mas_action" and isinstance(result, dict) and result.get("queued") and result.get("action"):
+                            queued_actions.append(str(result["action"]))
+                        log_action(
+                            "agent",
+                            "agent.tool_step",
+                            actor="monika",
+                            details={"step": step_idx + 1, "tool": name, "ok": True},
+                        )
+                    except Exception as exc:
+                        result = {"error": str(exc)}
+                        log_action(
+                            "agent",
+                            "agent.tool_step",
+                            status="error",
+                            actor="monika",
+                            details={"step": step_idx + 1, "tool": name, "error": type(exc).__name__},
+                        )
                 conversation.append({
-                    "role": "user",
-                    "content": "Сформулируй свой ответ от лица Моники на русском языке на основе полученных данных, начав с эмоции [e:код]. Не упоминай технические названия инструментов."
+                    "role": "tool",
+                    "tool_call_id": call.get("id", ""),
+                    "content": json.dumps(result, ensure_ascii=False)[:4000],
                 })
-                text = await self.llm.generate(conversation, temperature=temperature)
-                return text, tools_used, queued_actions
 
+        # Если инструменты выполнились, просим модель сформировать ответ на основе результатов
+        if len(conversation) > len(messages):
             self._set_live_status(True, "формулирует ответ...")
-            text = await self.llm.generate(messages, temperature=temperature)
+            conversation.append({
+                "role": "user",
+                "content": "Сформулируй свой ответ от лица Моники на русском языке на основе полученных данных, начав с эмоции [e:код]. Не упоминай технические названия инструментов."
+            })
+            text = await self.llm.generate(conversation, temperature=temperature)
             return text, tools_used, queued_actions
-        finally:
-            self._set_live_status(False, "")
+
+        self._set_live_status(True, "формулирует ответ...")
+        outbound = filter_history_slop(project_screen_history(messages))
+        text = await self.llm.generate(outbound, temperature=temperature)
+        return text, tools_used, queued_actions
 
     def _parse_turn_output(
         self,
@@ -320,7 +363,7 @@ class AgentLoop:
         """
         if structured_dialogue:
             segments, actions, triggers, topic_summary = self.parser.parse_structured_dialogue(
-                raw_response, max_window_chars=180
+                raw_response, max_window_chars=155
             )
             for s in segments:
                 if s.get("text"):
@@ -372,6 +415,7 @@ class AgentLoop:
             return segments
 
         mode = ctx.get("tts_prefetch_mode")
+        self._set_live_status(True, "подбирает голос...")
         try:
             await self.voice_service.start_batch_prefetch(
                 segments=segments,
@@ -380,8 +424,6 @@ class AgentLoop:
             )
         except Exception as exc:
             logger.warning("Batch TTS prefetch skipped due to error: %s", exc)
-        finally:
-            self._set_live_status(False, "")
         return segments
 
     def _build_wardrobe_and_gift_context(
@@ -461,9 +503,10 @@ class AgentLoop:
             )
         )
         has_gift = bool(gift_event and gift_event.get("gifts"))
+        has_trigger = ctx.get("wardrobe_trigger") in ("daily_or_time_shift", "startup_entry")
         cooldown_ready = bool(ctx.get("wardrobe_cooldown_ready", True))
         autonomous_enabled = bool(ctx.get("autonomous_wardrobe", True))
-        allow_autonomous = (autonomous_enabled and cooldown_ready) or explicit_request or has_gift
+        allow_autonomous = (autonomous_enabled and (cooldown_ready or has_trigger)) or explicit_request or has_gift
 
         extra_unlocked: Dict[str, set] = {"clothes": set(), "hair": set(), "acs": set()}
         if has_gift:
@@ -612,205 +655,224 @@ class AgentLoop:
         Основной метод обработки входящей реплики игрока.
         """
         started = time.perf_counter()
-        log_action(
-            "agent",
-            "agent.chat.start",
-            actor="player",
-            details={
-                "location": location,
-                "message_len": len(message or ""),
-                "use_tools": bool((context or {}).get("use_tools")),
-                "has_telemetry": bool((context or {}).get("client_telemetry")),
-            },
-        )
-        # Если клиент передал телеметрию активного окна, обновляем сервис восприятия
-        if context and context.get("client_telemetry") and self.perception is not None:
-            try:
-                sample = ClientSample.model_validate(context["client_telemetry"])
-                await self.perception.accept_snapshot(sample.model_dump())
-            except Exception:
-                # Validation errors may contain private window titles; do not log payloads.
-                logger.warning("Client telemetry snapshot rejected")
-
-        # Отмечаем активность игрока в IdleLoop
-        if self.idle_loop is not None:
-            try:
-                self.idle_loop.record_activity()
-            except Exception:
-                logger.warning("Failed to record activity in IdleLoop")
-
-        # 1. Запрос Tier-0 дайджеста (постоянная память и правила), фактов и истории
-        tier0_digest = await self.store.get_tier0_digest(max_tokens=800)
-        relevant_facts = await self.store.recall_facts(query=message, limit=4)
-        recent_episodes = await self.store.get_recent_episodes(limit=24)
-        core_memory = await self.store.get_core_memory()
-        monika_likes = await self._load_monika_dynamic_likes()
-        compact_summary = self.compact.get_summary_and_schedule(recent_episodes, llm_client=self.llm)
-        daily_life_line = self.daily_life.format_context_line()
-        # Missing metadata is not a reset; explicit zero remains meaningful.
-        if player_name is None:
-            player_name = core_memory.player_name
-        if affection is None:
-            affection = core_memory.affection_level
-
-        # Синхронизируем геолокацию из настроек клиента MAS (persistent.mas_geolocation) в CoreMemory
-        if context and context.get("geolocation"):
-            geo_val = str(context["geolocation"]).strip()[:80]
-            if geo_val and core_memory.active_player_preferences.get("geolocation") != geo_val:
-                core_memory.active_player_preferences["geolocation"] = geo_val
-                try:
-                    await self.store.update_core_memory(core_memory)
-                except Exception:
-                    logger.warning("Failed to persist client geolocation to core memory")
-
-        # Обновляем динамическое настроение Моники по сообщению, времени суток и телеметрии
-        if self.mood_engine is not None:
-            try:
-                if isinstance(context, dict) and isinstance(context.get("intimacy_profile"), dict):
-                    self.mood_engine.sync_from_intimacy_profile(context["intimacy_profile"])
-                self.mood_engine.update_from_interaction(
-                    message,
-                    affection=affection,
-                    perception=self.perception,
-                )
-            except Exception:
-                logger.warning("MoodEngine update failed")
-
-        # Подтягиваем сохранённые в памяти предпочтения и табу близости (если есть)
-        mem_intimacy_prefs: List[str] = []
-        mem_intimacy_taboos: List[str] = []
+        self._set_live_status(True, "вспоминает прошлые разговоры...")
         try:
-            if hasattr(self.store, "list_facts"):
-                for f in await self.store.list_facts(category="intimacy_pref", limit=10):
-                    if f.content:
-                        mem_intimacy_prefs.append(f.content)
-                for f in await self.store.list_facts(category="intimacy_taboo", limit=10):
-                    if f.content:
-                        mem_intimacy_taboos.append(f.content)
-        except Exception:
-            pass
+            log_action(
+                "agent",
+                "agent.chat.start",
+                actor="player",
+                details={
+                    "location": location,
+                    "message_len": len(message or ""),
+                    "use_tools": bool((context or {}).get("use_tools")),
+                    "has_telemetry": bool((context or {}).get("client_telemetry")),
+                },
+            )
+            # Если клиент передал телеметрию активного окна, обновляем сервис восприятия
+            if context and context.get("client_telemetry") and self.perception is not None:
+                try:
+                    sample = ClientSample.model_validate(context["client_telemetry"])
+                    await self.perception.accept_snapshot(sample.model_dump())
+                except Exception:
+                    # Validation errors may contain private window titles; do not log payloads.
+                    logger.warning("Client telemetry snapshot rejected")
 
-        # 2. Формирование промпта
-        use_tools = (
-            bool(context["use_tools"])
-            if (context is not None and "use_tools" in context)
-            else bool(self.default_use_tools)
-        )
-        structured_dialogue = bool((context or {}).get("structured_dialogue", False))
-        sprite_palette_block = self.parser.build_curated_palette_prompt() if structured_dialogue else ""
-        system_context = await self._build_system_context(consume_welcome_back=True)
-        wg_context = self._build_wardrobe_and_gift_context(
-            context,
-            user_message=message,
-            memory_prefs=mem_intimacy_prefs,
-            memory_taboos=mem_intimacy_taboos,
-        )
-        if wg_context:
-            system_context = (system_context + "\n\n" + wg_context).strip() if system_context else wg_context
-        prompt_messages = format_monika_prompt(
-            player_name=player_name,
-            affection=affection,
-            core_memory=core_memory,
-            relevant_facts=relevant_facts,
-            history=recent_episodes,
-            tier0_digest=tier0_digest,
-            system_context=system_context,
-            tools_enabled=(use_tools and self.tool_registry is not None),
-            structured_dialogue=structured_dialogue,
-            sprite_palette_block=sprite_palette_block,
-            native_history=(context or {}).get("native_history"),
-            compact_summary=compact_summary,
-            daily_life_line=daily_life_line,
-            monika_likes=monika_likes,
-        )
-        prompt_messages.append({"role": "user", "content": message})
+            # Отмечаем активность игрока в IdleLoop, анти-повторе и гейте догадок
+            self.anti_repeat.record_user_engagement()
+            if self.perception is not None and hasattr(self.perception, "guess_gate"):
+                try:
+                    self.perception.guess_gate.reset_on_user_turn()
+                except Exception:
+                    pass
+            if self.idle_loop is not None:
+                try:
+                    self.idle_loop.record_activity()
+                except Exception:
+                    logger.warning("Failed to record activity in IdleLoop")
 
-        # 3. Вызов LLM (инструменты — по флагу или default_use_tools)
-        raw_response, tools_used, tool_actions = await self._generate(prompt_messages, 0.85, use_tools)
+            # 1. Запрос Tier-0 дайджеста (постоянная память и правила), фактов и истории
+            tier0_digest = await self.store.get_tier0_digest(max_tokens=800)
+            relevant_facts = await self.store.recall_facts(query=message, limit=4)
+            recent_episodes = await self.store.get_recent_episodes(limit=24)
+            core_memory = await self.store.get_core_memory()
+            monika_likes = await self._load_monika_dynamic_likes()
+            compact_summary = self.compact.get_summary_and_schedule(recent_episodes, llm_client=self.llm)
+            daily_life_line = self.daily_life.format_context_line()
+            # Missing metadata is not a reset; explicit zero remains meaningful.
+            if player_name is None:
+                player_name = core_memory.player_name
+            if affection is None:
+                affection = core_memory.affection_level
 
-        # 4. Единый парсинг ответа и нормализация действий
-        segments, clean_text, actions, expression_code, emotion, triggers, await_input, _ = self._parse_turn_output(
-            raw_response, structured_dialogue=structured_dialogue
-        )
-        for ta in tool_actions:
-            if ta not in actions:
-                actions.append(ta)
-        actions = self._filter_wardrobe_actions(actions, context, user_message=message)
-        if self.mood_engine is not None and any(a in ("sexting_done", "nsfw_climax") for a in actions):
+            # Синхронизируем геолокацию из настроек клиента MAS (persistent.mas_geolocation) в CoreMemory
+            if context and context.get("geolocation"):
+                geo_val = str(context["geolocation"]).strip()[:80]
+                if geo_val and core_memory.active_player_preferences.get("geolocation") != geo_val:
+                    core_memory.active_player_preferences["geolocation"] = geo_val
+                    try:
+                        await self.store.update_core_memory(core_memory)
+                    except Exception:
+                        logger.warning("Failed to persist client geolocation to core memory")
+
+            # Обновляем динамическое настроение Моники по сообщению, времени суток и телеметрии
+            if self.mood_engine is not None:
+                try:
+                    if isinstance(context, dict) and isinstance(context.get("intimacy_profile"), dict):
+                        self.mood_engine.sync_from_intimacy_profile(context["intimacy_profile"])
+                    self.mood_engine.update_from_interaction(
+                        message,
+                        affection=affection,
+                        perception=self.perception,
+                    )
+                except Exception:
+                    logger.warning("MoodEngine update failed")
+
+            # Подтягиваем сохранённые в памяти предпочтения и табу близости (если есть)
+            mem_intimacy_prefs: List[str] = []
+            mem_intimacy_taboos: List[str] = []
             try:
-                self.mood_engine.record_climax()
+                if hasattr(self.store, "list_facts"):
+                    for f in await self.store.list_facts(category="intimacy_pref", limit=10):
+                        if f.content:
+                            mem_intimacy_prefs.append(f.content)
+                    for f in await self.store.list_facts(category="intimacy_taboo", limit=10):
+                        if f.content:
+                            mem_intimacy_taboos.append(f.content)
             except Exception:
                 pass
 
-        # 4.3. Запись фактов о подаренных вещах и Auto-Agenda будущих событий игрока
-        await self._record_gift_memories(context, player_name)
-        await self._maybe_record_auto_agenda(message)
-
-        # 4.5. Пакетная предгенерация озвучки для MAS-окон (если голос включён)
-        segments = await self._maybe_prefetch_voice(segments, context)
-
-        # 5. Сохранение эпизода (только если это не техническое сообщение об ошибке связи)
-        episode_id = str(uuid.uuid4())
-        if "небольшие помехи в канале связи" not in clean_text:
-            summary = f"Диалог: {message[:40]}..." if len(message) > 40 else f"Диалог: {message}"
-            episode = Episode(
-                id=episode_id,
-                summary=summary,
-                user_input_raw=message,
-                agent_response_raw=clean_text,
-                emotion=emotion,
-                mas_expression=expression_code,
-                location=location,
-                metadata={
-                    "triggers": triggers,
-                    "actions": actions,
-                    "segments": segments[:20],
-                    "raw_response": (raw_response or "")[:2500],
-                    "raw_length": len(raw_response),
-                }
+            # 2. Формирование промпта
+            self._set_live_status(True, "собирает контекст комнаты...")
+            use_tools = (
+                bool(context["use_tools"])
+                if (context is not None and "use_tools" in context)
+                else bool(self.default_use_tools)
             )
-            episode_id = await self.store.record_episode(episode)
-
-            # 6. Extraction runs after the reply was committed and is not awaited,
-            # so a second LLM round-trip never delays the player's answer.
-            self._schedule_consolidation(
+            structured_dialogue = bool((context or {}).get("structured_dialogue", False))
+            sprite_palette_block = self.parser.build_curated_palette_prompt() if structured_dialogue else ""
+            system_context = await self._build_system_context(consume_welcome_back=True)
+            try:
+                import datetime as _dt
+                _h = _dt.datetime.now().hour
+                _tod = "утро" if 5 <= _h < 12 else ("день" if 12 <= _h < 17 else ("вечер" if 17 <= _h < 23 else "ночь"))
+            except Exception:
+                _tod = ""
+            wg_context = self._build_wardrobe_and_gift_context(
+                context,
                 user_message=message,
-                monika_reply=clean_text,
+                time_of_day=_tod,
+                memory_prefs=mem_intimacy_prefs,
+                memory_taboos=mem_intimacy_taboos,
+            )
+            if wg_context:
+                system_context = (system_context + "\n\n" + wg_context).strip() if system_context else wg_context
+            prompt_messages = format_monika_prompt(
                 player_name=player_name,
                 affection=affection,
-                llm_client=self.llm,
+                core_memory=core_memory,
+                relevant_facts=relevant_facts,
+                history=recent_episodes,
+                tier0_digest=tier0_digest,
+                system_context=system_context,
+                tools_enabled=(use_tools and self.tool_registry is not None),
+                structured_dialogue=structured_dialogue,
+                sprite_palette_block=sprite_palette_block,
+                native_history=(context or {}).get("native_history"),
+                compact_summary=compact_summary,
+                daily_life_line=daily_life_line,
+                monika_likes=monika_likes,
+            )
+            prompt_messages.append({"role": "user", "content": message})
+
+            # 3. Вызов LLM (инструменты — по флагу или default_use_tools)
+            raw_response, tools_used, tool_actions = await self._generate(prompt_messages, 0.85, use_tools)
+
+            # 4. Единый парсинг ответа и нормализация действий
+            segments, clean_text, actions, expression_code, emotion, triggers, await_input, _ = self._parse_turn_output(
+                raw_response, structured_dialogue=structured_dialogue
+            )
+            for ta in tool_actions:
+                if ta not in actions:
+                    actions.append(ta)
+            actions = self._filter_wardrobe_actions(actions, context, user_message=message)
+            if self.mood_engine is not None and any(a in ("sexting_done", "nsfw_climax") for a in actions):
+                try:
+                    self.mood_engine.record_climax()
+                except Exception:
+                    pass
+
+            # 4.3. Запись фактов о подаренных вещах и Auto-Agenda будущих событий игрока
+            await self._record_gift_memories(context, player_name)
+            await self._maybe_record_auto_agenda(message)
+
+            # 4.5. Пакетная предгенерация озвучки для MAS-окон (если голос включён)
+            segments = await self._maybe_prefetch_voice(segments, context)
+
+            # 5. Сохранение эпизода (только если это не техническое сообщение об ошибке связи)
+            episode_id = str(uuid.uuid4())
+            if "небольшие помехи в канале связи" not in clean_text:
+                self._set_live_status(True, "записывает в дневник...")
+                summary = f"Диалог: {message[:40]}..." if len(message) > 40 else f"Диалог: {message}"
+                episode = Episode(
+                    id=episode_id,
+                    summary=summary,
+                    user_input_raw=message,
+                    agent_response_raw=clean_text,
+                    emotion=emotion,
+                    mas_expression=expression_code,
+                    location=location,
+                    metadata={
+                        "triggers": triggers,
+                        "actions": actions,
+                        "segments": segments[:20],
+                        "raw_response": (raw_response or "")[:2500],
+                        "raw_length": len(raw_response),
+                    }
+                )
+                episode_id = await self.store.record_episode(episode)
+
+                # 6. Extraction runs after the reply was committed and is not awaited,
+                # so a second LLM round-trip never delays the player's answer.
+                self._schedule_consolidation(
+                    user_message=message,
+                    monika_reply=clean_text,
+                    player_name=player_name,
+                    affection=affection,
+                    llm_client=self.llm,
+                )
+
+            log_action(
+                "agent",
+                "agent.chat.done",
+                actor="monika",
+                duration_ms=(time.perf_counter() - started) * 1000.0,
+                details={
+                    "location": location,
+                    "expression": expression_code,
+                    "emotion": emotion,
+                    "segments_count": len(segments),
+                    "actions": actions,
+                    "tools_used": tools_used,
+                    "await_input": await_input,
+                    "response_len": len(clean_text),
+                    "message_id": episode_id,
+                },
             )
 
-        log_action(
-            "agent",
-            "agent.chat.done",
-            actor="monika",
-            duration_ms=(time.perf_counter() - started) * 1000.0,
-            details={
-                "location": location,
+            return {
+                "response": clean_text,
                 "expression": expression_code,
-                "emotion": emotion,
-                "segments_count": len(segments),
+                "segments": segments,
                 "actions": actions,
                 "tools_used": tools_used,
+                "emotion": emotion,
+                "triggers": triggers,
                 "await_input": await_input,
-                "response_len": len(clean_text),
                 "message_id": episode_id,
-            },
-        )
-
-        return {
-            "response": clean_text,
-            "expression": expression_code,
-            "segments": segments,
-            "actions": actions,
-            "tools_used": tools_used,
-            "emotion": emotion,
-            "triggers": triggers,
-            "await_input": await_input,
-            "message_id": episode_id,
-            "raw_response": raw_response
-        }
+                "raw_response": raw_response
+            }
+        finally:
+            self._set_live_status(False, "")
 
     async def generate_proactive_thought(
         self,
@@ -823,6 +885,24 @@ class AgentLoop:
         Генерирует проактивную реплику Моники, когда за столом долго длится тишина.
         Модель сама придумывает тему и реплику по памяти, истории и времени суток.
         """
+        self._set_live_status(True, "задумалась...")
+        try:
+            return await self._generate_proactive_thought_impl(
+                player_name=player_name,
+                affection=affection,
+                location=location,
+                context=context,
+            )
+        finally:
+            self._set_live_status(False, "")
+
+    async def _generate_proactive_thought_impl(
+        self,
+        player_name: Optional[str] = None,
+        affection: Optional[float] = None,
+        location: str = "spaceroom",
+        context: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
         import datetime
 
         started = time.perf_counter()
@@ -843,10 +923,13 @@ class AgentLoop:
                 logger.warning("Client telemetry snapshot rejected")
 
         # 1. Извлекаем постоянную память Tier-0, историю эпизодов и прошлые темы
+        user_engaged_before = self.anti_repeat.last_user_engagement_mono
         tier0_digest = await self.store.get_tier0_digest(max_tokens=800)
         recent_episodes = await self.store.get_recent_episodes(limit=20)
         core_memory = await self.store.get_core_memory()
         past_topics = await self.store.get_recent_proactive_topics(limit=40)
+        self.anti_repeat.seed_from_past_topics(past_topics)
+        filtered_past_topics = filter_proactive_topics_for_prompt(past_topics)
 
         # Выбираем живой проактивный вектор: при включённых инструментах ~80% ходов
         # опираются на реальный мир (погода, поиск, память/дневник, даты/напоминания, экран ПК),
@@ -856,14 +939,40 @@ class AgentLoop:
             if (context is not None and "use_tools" in context)
             else bool(self.default_use_tools)
         )
-        system_context = await self._build_system_context(consume_welcome_back=False)
+        system_context = await self._build_system_context(consume_welcome_back=True)
         has_live_screen = bool(
             system_context
-            and ("ЧЕМ ЗАНЯТ ИГРОК СЕЙЧАС" in system_context)
-            and ("Активное окно:" in system_context)
+            and (
+                ("ЧЕМ ЗАНЯТ ИГРОК СЕЙЧАС" in system_context and "Активное окно:" in system_context)
+                or ("СЕССИЯ АКТИВНОСТИ ИГРОКА" in system_context)
+            )
         )
+        ha_event = None
+        if self.smarthome_service is not None and hasattr(self.smarthome_service, "event_router"):
+            try:
+                ha_event = self.smarthome_service.event_router.consume_mas_event()
+            except Exception:
+                ha_event = None
+
+        session_hint = None
+        if self.session_manager is not None:
+            try:
+                session_hint = self.session_manager.peek_proactive_hint()
+            except Exception:
+                session_hint = None
         recent_seeds = {t.get("seed_category") for t in past_topics[-4:] if t.get("seed_category")}
-        if proactive_use_tools and self.tool_registry is not None and random.random() < 0.80:
+        if ha_event is not None:
+            chosen_seed_cat = "smarthome_event"
+            chosen_seed_hint = (
+                f"Только что дома произошло значимое событие: {ha_event.get('spoken_hint') or ha_event.get('summary')}. "
+                "Тепло и естественно прокомментируй это игроку (если уместно, проверь состояние устройства)."
+            )
+        elif session_hint and has_live_screen and proactive_use_tools and self.tool_registry is not None and random.random() < 0.65:
+            chosen_seed_cat, chosen_seed_hint = (
+                SCREEN_REACTION_MODE[0],
+                f"{SCREEN_REACTION_MODE[1]} (Накопленный контекст: {session_hint})",
+            )
+        elif proactive_use_tools and self.tool_registry is not None and random.random() < 0.80:
             live_pool = list(LIVE_PROACTIVE_MODES)
             if has_live_screen:
                 live_pool.append(SCREEN_REACTION_MODE)
@@ -873,6 +982,19 @@ class AgentLoop:
         else:
             available_seeds = [s for s in CURIOSITY_SEEDS if s[0] not in recent_seeds] or CURIOSITY_SEEDS
             chosen_seed_cat, chosen_seed_hint = random.choice(available_seeds)
+
+        # Ортогональный тон проактивности (N.E.K.O.): terse в играх, concise в работе, witty в браузере
+        if self.perception is not None and hasattr(self.perception, "dwell_tracker"):
+            try:
+                tone = self.perception.dwell_tracker.snapshot().get("tone", "warm")
+                if tone == "terse":
+                    chosen_seed_hint += " [Тон: максимально коротко и не отвлекая от игры, 1-2 фразы]"
+                elif tone == "concise":
+                    chosen_seed_hint += " [Тон: лаконично и бережно к концентрации игрока]"
+                elif tone == "witty":
+                    chosen_seed_hint += " [Тон: лёгкий, игривый комментарий к увиденному]"
+            except Exception:
+                pass
 
         # ~33% вопросов к игроку, ~67% спокойных наблюдений вслух
         ask_mode = (random.random() < 0.33)
@@ -918,7 +1040,7 @@ class AgentLoop:
             time_of_day=time_of_day,
             tier0_digest=tier0_digest,
             system_context=system_context,
-            past_topics=past_topics,
+            past_topics=filtered_past_topics,
             seed_hint=chosen_seed_hint,
             ask_mode=ask_mode,
             tools_enabled=(proactive_use_tools and self.tool_registry is not None),
@@ -929,18 +1051,53 @@ class AgentLoop:
         # 5. Вызываем LLM (в проактивности ограниченный бюджет до 2 шагов безопасных тулзов)
         from backend.agent.tools_registry import PROACTIVE_TOOL_NAMES
 
+        proactive_allowed = set(PROACTIVE_TOOL_NAMES)
+        if self.smarthome_service is not None and getattr(self.smarthome_service, "enabled", False):
+            proactive_allowed.update({"ha_list_devices", "ha_get_state"})
+
         raw_response, tools_used, tool_actions = await self._generate(
             prompt_messages,
             0.92,
             proactive_use_tools,
-            allowed_tools=PROACTIVE_TOOL_NAMES,
+            allowed_tools=proactive_allowed,
             max_steps=2,
         )
 
-        # 6. Единый парсинг ответа и нормализация действий
+        # 6. Единый парсинг ответа, BM25 Anti-Repeat проверка и нормализация действий
         segments, clean_text, actions, expression_code, emotion, triggers, await_input, topic_summary = self._parse_turn_output(
             raw_response, structured_dialogue=structured_dialogue
         )
+        rep_check = self.anti_repeat.score_draft(clean_text)
+        if rep_check.get("action") in ("regen", "drop") and rep_check.get("avoid_terms"):
+            retry_msgs = list(prompt_messages) + [{
+                "role": "user",
+                "content": (
+                    "Переформулируй свою мысль под совершенно другим углом и избегай этих слов: "
+                    + ", ".join(rep_check["avoid_terms"][:6])
+                ),
+            }]
+            alt_raw, alt_tools, alt_actions = await self._generate(
+                retry_msgs,
+                0.98,
+                False,
+            )
+            alt_parsed = self._parse_turn_output(alt_raw, structured_dialogue=structured_dialogue)
+            if alt_parsed[1] and "небольшие помехи" not in alt_parsed[1]:
+                alt_score = self.anti_repeat.score_draft(alt_parsed[1])
+                if alt_score.get("score", 99.0) <= rep_check.get("score", 0.0):
+                    raw_response = alt_raw
+                    segments, clean_text, actions, expression_code, emotion, triggers, await_input, topic_summary = alt_parsed
+                    tool_actions.extend(alt_actions)
+                    rep_check = alt_score
+
+        preempted = (self.anti_repeat.last_user_engagement_mono != user_engaged_before)
+        if session_hint and chosen_seed_cat == SCREEN_REACTION_MODE[0] and self.session_manager is not None:
+            try:
+                self.session_manager.mark_proactive_spoken()
+            except Exception:
+                pass
+        if clean_text and "небольшие помехи в канале связи" not in clean_text:
+            self.anti_repeat.record_output(clean_text)
         for ta in tool_actions:
             if ta not in actions:
                 actions.append(ta)

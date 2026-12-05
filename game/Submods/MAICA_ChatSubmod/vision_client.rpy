@@ -172,8 +172,17 @@ init -1 python:
         DIB_RGB_COLORS = 0
 
         hwnd_desktop = user32.GetDesktopWindow()
-        width = int(user32.GetSystemMetrics(0))
-        height = int(user32.GetSystemMetrics(1))
+        mon_mode = str(getattr(persistent, "_mas_ai_vision_monitor_mode", "primary") or "primary")
+        src_x = 0
+        src_y = 0
+        if mon_mode == "all":
+            src_x = int(user32.GetSystemMetrics(76))
+            src_y = int(user32.GetSystemMetrics(77))
+            width = int(user32.GetSystemMetrics(78))
+            height = int(user32.GetSystemMetrics(79))
+        else:
+            width = int(user32.GetSystemMetrics(0))
+            height = int(user32.GetSystemMetrics(1))
         if width <= 0 or height <= 0:
             raise RuntimeError("Invalid desktop metrics")
 
@@ -198,7 +207,7 @@ init -1 python:
             if not old_obj:
                 raise RuntimeError("SelectObject failed")
 
-            if not gdi32.BitBlt(hdc_mem, 0, 0, width, height, hdc_screen, 0, 0, SRCCOPY):
+            if not gdi32.BitBlt(hdc_mem, 0, 0, width, height, hdc_screen, src_x, src_y, SRCCOPY):
                 raise RuntimeError("BitBlt failed")
 
             bmi = BITMAPINFOHEADER()
@@ -283,7 +292,7 @@ init -1 python:
             return u""
         try:
             parsed = json.loads(text)
-            if isinstance(parsed, dict) and parsed.get("detail"):
+            if hasattr(parsed, "get") and parsed.get("detail"):
                 return _mas_ai_vision_to_unicode(parsed.get("detail")).strip()
         except Exception:
             pass
@@ -456,10 +465,10 @@ init -1 python:
                 data = json.loads(_mas_ai_vision_to_unicode(raw_body))
             except Exception:
                 data = {}
-            summary = _mas_ai_vision_to_unicode(data.get("summary", u"")).strip() if isinstance(data, dict) else u""
-            provider = _mas_ai_vision_to_unicode(data.get("provider", u"")) if isinstance(data, dict) else u""
-            model = _mas_ai_vision_to_unicode(data.get("model", u"")) if isinstance(data, dict) else u""
-            updated_at = _mas_ai_vision_to_unicode(data.get("updated_at", u"")) if isinstance(data, dict) else u""
+            summary = _mas_ai_vision_to_unicode(data.get("summary", u"")).strip() if hasattr(data, "get") else u""
+            provider = _mas_ai_vision_to_unicode(data.get("provider", u"")) if hasattr(data, "get") else u""
+            model = _mas_ai_vision_to_unicode(data.get("model", u"")) if hasattr(data, "get") else u""
+            updated_at = _mas_ai_vision_to_unicode(data.get("updated_at", u"")) if hasattr(data, "get") else u""
             mas_ai_log_action(
                 "client.vision.analyze",
                 details={

@@ -8,6 +8,7 @@ services:
     ports:
       - "23334:23333"
     environment:
+      - TZ=${TZ:-Asia/Yekaterinburg}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - CLIPROXY_API_KEY=${CLIPROXY_API_KEY:-}
       - KINETIC_API_KEY=${KINETIC_API_KEY:-}
@@ -19,8 +20,20 @@ services:
       - MONIKA_VOICE_SILENT_MODE=${MONIKA_VOICE_SILENT_MODE:-}
       - MONIKA_STT_URL=${MONIKA_STT_URL:-}
       - MONIKA_STT_API_KEY=${MONIKA_STT_API_KEY:-}
+      - SALUTE_SPEECH_AUTH_KEY=${SALUTE_SPEECH_AUTH_KEY:-}
+      - SALUTE_SPEECH_SCOPE=${SALUTE_SPEECH_SCOPE:-SALUTE_SPEECH_PERS}
+      - MONIKA_STT_PC_URL=${MONIKA_STT_PC_URL:-http://192.168.0.9:7870/v1/audio/transcriptions}
+      - MONIKA_STT_SERVER_URL=${MONIKA_STT_SERVER_URL:-http://gigaam-stt:7870/v1/audio/transcriptions}
       - MONIKA_ALLOW_SCREENSHOTS=${MONIKA_ALLOW_SCREENSHOTS:-false}
+      - MONIKA_VISION_MODEL=${MONIKA_VISION_MODEL:-}
+      - MONIKA_VISION_FALLBACK_MODEL=${MONIKA_VISION_FALLBACK_MODEL:-}
+      - MONIKA_VISION_SAVE_FRAMES=${MONIKA_VISION_SAVE_FRAMES:-false}
+      - MONIKA_VISION_STORAGE_MAX_MB=${MONIKA_VISION_STORAGE_MAX_MB:-250}
       - MONIKA_IDLE_ENABLED=${MONIKA_IDLE_ENABLED:-true}
+      - MONIKA_HA_URL=${MONIKA_HA_URL:-http://192.168.0.40:8123}
+      - MONIKA_HA_TOKEN=${MONIKA_HA_TOKEN:-}
+      - MONIKA_HA_ENABLED=${MONIKA_HA_ENABLED:-false}
+      - MONIKA_HA_ALLOW_CAMERAS=${MONIKA_HA_ALLOW_CAMERAS:-false}
       - MONIKA_TELEGRAM_TOKEN=${MONIKA_TELEGRAM_TOKEN:-}
       - MONIKA_TELEGRAM_ALLOWED_USERS=${MONIKA_TELEGRAM_ALLOWED_USERS:-}
       - HTTPS_PROXY=${HTTPS_PROXY:-}
@@ -32,6 +45,24 @@ services:
     networks:
       - default
       - proxy_net
+
+  gigaam-stt:
+    build:
+      context: .
+      dockerfile: Dockerfile.stt
+    container_name: gigaam-stt
+    restart: unless-stopped
+    ports:
+      - "7870:7870"
+    environment:
+      - TZ=${TZ:-Asia/Yekaterinburg}
+      - GIGAAM_MODEL_DIR=/app/models/gigaam-v2
+      - GIGAAM_THREADS=4
+    volumes:
+      - ./models:/app/models
+      - ./scripts/gigaam_stt_server.py:/app/scripts/gigaam_stt_server.py:ro
+    networks:
+      - default
 
 networks:
   proxy_net:

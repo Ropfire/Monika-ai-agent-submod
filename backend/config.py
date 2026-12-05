@@ -24,7 +24,8 @@ class CLIProxyConfig(BaseModel):
     base_url: str = "http://192.168.0.40:8317/v1"
     api_key: str = ""
     primary_model: str = "deepseek-v4.1-flash-1017-kinetic"
-    vision_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    vision_model: str = "deepseek-v4.1-flash-1017-kinetic"
+    vision_fallback_model: str = ""
     reasoning_model: str = "deepseek-v4-pro"
     fallback_model: str = "deepseek-v4.1-flash"
     timeout_seconds: int = 60
@@ -44,6 +45,7 @@ class OpenRouterConfig(BaseModel):
     base_url: str = "https://openrouter.ai/api/v1"
     primary_model: str = "deepseek/deepseek-v4-flash"
     vision_model: str = "qwen/qwen3.8-flash"
+    vision_fallback_model: str = "nvidia/nemotron-3.5-super-vl:free"
     reasoning_model: str = "google/gemini-3.7-flash"
     free_fallback_model: str = "nvidia/nemotron-3.5-lightning:free"
     timeout_seconds: int = 60
@@ -93,6 +95,15 @@ class VoiceConfig(BaseModel):
     stt_url: Optional[str] = None
     stt_api_key: Optional[str] = None
     stt_model: str = "whisper-1"
+    salute_auth_key: Optional[str] = None
+    salute_scope: str = "SALUTE_SPEECH_PERS"
+    stt_pc_url: Optional[str] = "http://192.168.0.9:7870/v1/audio/transcriptions"
+    stt_server_url: Optional[str] = "http://192.168.0.40:7870/v1/audio/transcriptions"
+    stt_connect_timeout: float = 2.5
+    stt_timeout_seconds: float = 20.0
+    stt_providers_file: Optional[str] = "backend/data/stt_providers.json"
+    wake_word_default: str = "моника"
+    voiceprint_threshold: float = 0.65
     state_file: Optional[str] = "backend/data/voice_state.json"
     timeout_seconds: float = 60.0
 
@@ -102,15 +113,25 @@ class PerceptionConfig(BaseModel):
     source_mode: str = "client"  # client = gaming PC; server only for explicit diagnostics
     stale_seconds: int = 120
     # Как часто опрашивать окно/нагрузку (без скриншотов).
-    heartbeat_seconds: int = 30
+    heartbeat_seconds: int = 20
     # Сколько дней хранить сэмплы телеметрии.
     keep_days: int = 7
-    game_vision_interval_seconds: int = 30
+    game_vision_interval_seconds: int = 240
+    work_vision_interval_seconds: int = 900
     app_session_duration_minutes: int = 10
+    session_grace_seconds: int = 300
+    session_min_persist_minutes: int = 10
+    vision_proactive_cooldown_seconds: int = 900
+    vision_state_file: str = "backend/data/vision_state.json"
+    vision_storage_dir: str = "backend/data/vision_frames"
+    vision_save_frames: bool = False
+    vision_storage_max_mb: int = 250
+    privacy_mode_default: bool = False
     # Скриншоты и computer-use отключены по умолчанию (opt-in Vision — только при allow_screenshots=True).
     allow_computer_use: bool = False
     allow_screenshots: bool = False
     vision_max_bytes: int = 2_000_000
+    vision_rotate_models: bool = False
 
 
 class AutonomyConfig(BaseModel):
@@ -141,6 +162,23 @@ class SecurityConfig(BaseModel):
         return PROJECT_ROOT / p
 
 
+class SmartHomeConfig(BaseModel):
+    enabled: bool = False
+    ha_url: str = "http://192.168.0.40:8123"
+    ha_token: str = ""
+    default_policy: str = "allow_all"  # allow_all | allowlist
+    protected_domains: List[str] = Field(
+        default_factory=lambda: ["lock", "alarm_control_panel", "siren"]
+    )
+    allow_cameras: bool = False
+    ws_enabled: bool = True
+    proactive_events_enabled: bool = True
+    proactive_cooldown_seconds: int = 1800
+    state_cache_ttl_seconds: int = 30
+    timeout_seconds: float = 10.0
+    state_file: str = "backend/data/smarthome_state.json"
+
+
 class AppConfig(BaseModel):
     server: ServerConfig = Field(default_factory=ServerConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
@@ -149,6 +187,7 @@ class AppConfig(BaseModel):
     perception: PerceptionConfig = Field(default_factory=PerceptionConfig)
     autonomy: AutonomyConfig = Field(default_factory=AutonomyConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
+    smarthome: SmartHomeConfig = Field(default_factory=SmartHomeConfig)
 
 
 def load_config(config_path: Optional[str] = None) -> AppConfig:
@@ -203,9 +242,39 @@ def load_config(config_path: Optional[str] = None) -> AppConfig:
     env_screenshots = os.getenv("MONIKA_ALLOW_SCREENSHOTS")
     if env_screenshots is not None and env_screenshots.strip() != "":
         config.perception.allow_screenshots = env_screenshots.strip().lower() in ("1", "true", "yes", "on")
+    env_vision_model = os.getenv("MONIKA_VISION_MODEL")
+    if env_vision_model and env_vision_model.strip():
+        config.llm.cliproxy.vision_model = env_vision_model.strip()
+    env_vision_fallback = os.getenv("MONIKA_VISION_FALLBACK_MODEL")
+    if env_vision_fallback and env_vision_fallback.strip():
+        config.llm.cliproxy.vision_fallback_model = env_vision_fallback.strip()
+    env_save_frames = os.getenv("MONIKA_VISION_SAVE_FRAMES")
+    if env_save_frames is not None and env_save_frames.strip() != "":
+        config.perception.vision_save_frames = env_save_frames.strip().lower() in ("1", "true", "yes", "on")
+    env_storage_mb = os.getenv("MONIKA_VISION_STORAGE_MAX_MB")
+    if env_storage_mb and env_storage_mb.strip().isdigit():
+        config.perception.vision_storage_max_mb = max(10, int(env_storage_mb.strip()))
+    env_privacy = os.getenv("MONIKA_PRIVACY_MODE")
+    if env_privacy is not None and env_privacy.strip() != "":
+        config.perception.privacy_mode_default = env_privacy.strip().lower() in ("1", "true", "yes", "on")
     env_idle = os.getenv("MONIKA_IDLE_ENABLED")
     if env_idle is not None and env_idle.strip() != "":
         config.autonomy.idle_enabled = env_idle.strip().lower() in ("1", "true", "yes", "on")
+
+    # Smart Home (Home Assistant) env overrides
+    env_ha_url = os.getenv("MONIKA_HA_URL")
+    if env_ha_url and env_ha_url.strip():
+        config.smarthome.ha_url = env_ha_url.strip().rstrip("/")
+    env_ha_token = os.getenv("MONIKA_HA_TOKEN")
+    if env_ha_token and env_ha_token.strip():
+        config.smarthome.ha_token = env_ha_token.strip()
+        config.smarthome.enabled = True
+    env_ha_enabled = os.getenv("MONIKA_HA_ENABLED")
+    if env_ha_enabled is not None and env_ha_enabled.strip() != "":
+        config.smarthome.enabled = env_ha_enabled.strip().lower() in ("1", "true", "yes", "on")
+    env_ha_cams = os.getenv("MONIKA_HA_ALLOW_CAMERAS")
+    if env_ha_cams is not None and env_ha_cams.strip() != "":
+        config.smarthome.allow_cameras = env_ha_cams.strip().lower() in ("1", "true", "yes", "on")
 
     # Переопределение путей: нужно для контейнера и для проверок на временной БД,
     # чтобы тесты и smoke-запуски не трогали рабочую память.

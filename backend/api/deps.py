@@ -102,6 +102,14 @@ class AppRuntime:
         return getattr(self._source, "vision_analyzer", None)
 
     @property
+    def session_manager(self) -> Any:
+        return getattr(self._source, "session_manager", None)
+
+    @property
+    def smarthome_service(self) -> Any:
+        return getattr(self._source, "smarthome_service", None)
+
+    @property
     def mood_engine(self) -> Any:
         return getattr(self._source, "mood_engine", None)
 

@@ -27,6 +27,15 @@ _SAFE_ACTIONS = {
     "remember_fact",
     "read_diary",
     "mas_action",
+    "request_screen_glance",
+    "search_screen_memory",
+    "ha_list_devices",
+    "ha_get_state",
+    "ha_control_device",
+    "ha_activate_scene",
+    "ha_camera_snapshot",
+    "capability_search",
+    "capability_call",
 }
 ALLOWED_ACTIONS = {
     "SAFE": set(_SAFE_ACTIONS),

@@ -11,9 +11,21 @@ default persistent._mas_ai_telemetry_heartbeat_enabled = True
 default persistent._mas_ai_telemetry_heartbeat_interval = 60  # секунд
 default persistent._mas_ai_tools_enabled = True
 default persistent._mas_ai_voice_enabled = False
-default persistent._mas_ai_tts_prefetch_mode = "first_then_bg"
+default persistent._mas_ai_tts_prefetch_mode = "all_blocking"
+default persistent._mas_ai_tts_prefetch_v2_migrated = False
+default persistent._mas_ai_vision_privacy = False
+default persistent._mas_ai_vision_monitor_mode = "primary"
 default persistent._mas_ai_backend_url = "http://192.168.0.40:23334"
 default persistent._mas_ai_failed_draft = u""
+
+init python:
+    try:
+        if not getattr(persistent, "_mas_ai_tts_prefetch_v2_migrated", False):
+            persistent._mas_ai_tts_prefetch_v2_migrated = True
+            if getattr(persistent, "_mas_ai_tts_prefetch_mode", "first_then_bg") == "first_then_bg":
+                persistent._mas_ai_tts_prefetch_mode = "all_blocking"
+    except Exception:
+        pass
 
 init -2 python:
     import time
@@ -126,23 +138,54 @@ init -2 python:
 
     _mas_ai_thinking_detail = u""
     _mas_ai_thinking_box = [u""]
+    _mas_ai_thinking_override = [u""]
 
-    def _mas_ai_poll_thinking_status(stop_event):
-        """Опрашивает GET /api/agent/status пока Моника думает, обновляя _mas_ai_thinking_box[0]."""
-        while not stop_event.is_set():
+    def _mas_ai_wait_voice_batch(base_url, headers, segments, max_wait=240.0):
+        """
+        Ждёт завершения пакетного синтеза всех клипов в ответе Моники,
+        обновляя живой подзаголовок статуса ('озвучивает реплику 2/6...').
+        """
+        if not segments or not hasattr(segments, "__iter__") or isinstance(segments, basestring):
+            return
+        clip_ids = []
+        for seg in segments:
+            if hasattr(seg, "get"):
+                cid = seg.get("audio_id")
+                if cid:
+                    clip_ids.append(str(cid))
+        if not clip_ids:
+            return
+
+        total = len(clip_ids)
+        _mas_ai_thinking_override[0] = u"готовит озвучку (0/{})...".format(total)
+        req_headers = {"User-Agent": "MAS-MonikaAI/1.0"}
+        api_auth = mas_ai_api_authorization(base_url)
+        if api_auth:
+            req_headers["Authorization"] = api_auth
+        elif hasattr(headers, "get") and headers.get("Authorization"):
+            req_headers["Authorization"] = headers.get("Authorization")
+        deadline = time.time() + float(max_wait)
+        batch_url = base_url.rstrip("/") + "/api/voice/batch/status?ids=" + ",".join(clip_ids) + "&wait=2.0"
+        sess = None
+        if requests is not None:
             try:
-                base_url = mas_ai_backend_base_url()
-                url = base_url.rstrip("/") + "/api/agent/status"
-                label = u""
+                sess = requests.Session()
+            except Exception:
+                sess = None
+        try:
+            while time.time() < deadline:
+                if not getattr(persistent, "_mas_ai_voice_enabled", False):
+                    break
+                data = None
                 if requests is not None:
                     resp = None
                     try:
-                        resp = requests.get(url, timeout=1.5, allow_redirects=False)
+                        caller = sess if sess is not None else requests
+                        resp = caller.get(batch_url, headers=req_headers, timeout=6.0, allow_redirects=False)
                         if resp.status_code == 200:
                             data = resp.json()
-                            if isinstance(data, dict) and data.get("label"):
-                                raw_lbl = data.get("label")
-                                label = raw_lbl if isinstance(raw_lbl, unicode) else str(raw_lbl).decode("utf-8", "ignore")
+                    except Exception:
+                        data = None
                     finally:
                         if resp is not None:
                             try:
@@ -152,27 +195,179 @@ init -2 python:
                 elif urllib2 is not None:
                     handler = None
                     try:
-                        req = urllib2.Request(url)
-                        handler = mas_ai_urlopen_no_redirect(req, timeout=1.5)
+                        req = urllib2.Request(batch_url, headers=req_headers)
+                        handler = mas_ai_urlopen_no_redirect(req, timeout=6.0)
                         if handler.getcode() == 200:
                             data = json.loads(handler.read().decode("utf-8", "ignore"))
-                            if isinstance(data, dict) and data.get("label"):
-                                raw_lbl = data.get("label")
-                                label = raw_lbl if isinstance(raw_lbl, unicode) else str(raw_lbl).decode("utf-8", "ignore")
+                    except Exception:
+                        data = None
                     finally:
                         if handler is not None:
                             try:
                                 handler.close()
                             except Exception:
                                 pass
-                if label and not stop_event.is_set():
-                    _mas_ai_thinking_box[0] = label
-            except Exception as e:
+
+                if data and hasattr(data, "get"):
+                    lbl = data.get("status_label") or u""
+                    if lbl:
+                        if not isinstance(lbl, unicode):
+                            try:
+                                lbl = str(lbl).decode("utf-8", "ignore")
+                            except Exception:
+                                lbl = u""
+                        if lbl:
+                            _mas_ai_thinking_override[0] = lbl
+                    if bool(data.get("all_done", False)):
+                        break
+                time.sleep(0.25)
+        finally:
+            if sess is not None:
                 try:
-                    store.mas_submod_utils.submod_log.debug("_mas_ai_poll_thinking_status error: {}".format(e))
+                    sess.close()
                 except Exception:
                     pass
-            stop_event.wait(0.5)
+            _mas_ai_thinking_override[0] = u""
+
+    def _mas_ai_thinking_log(msg):
+        try:
+            if isinstance(msg, unicode):
+                store.mas_submod_utils.submod_log.info(msg)
+            else:
+                store.mas_submod_utils.submod_log.info(str(msg).decode("utf-8", "replace"))
+        except Exception:
+            try:
+                store.mas_submod_utils.submod_log.info(repr(msg))
+            except Exception:
+                pass
+
+    def _mas_ai_poll_thinking_status(stop_event):
+        """Опрашивает GET /api/agent/status пока Моника думает, обновляя _mas_ai_thinking_box[0]."""
+        sess = None
+        polls = 0
+        last_err = None
+        if requests is not None:
+            try:
+                sess = requests.Session()
+            except Exception:
+                sess = None
+        _mas_ai_thinking_log(u"[AI Thinking] poll started")
+        try:
+            while not stop_event.is_set():
+                try:
+                    override_lbl = _mas_ai_thinking_override[0]
+                    if override_lbl:
+                        if _mas_ai_thinking_box[0] != override_lbl:
+                            _mas_ai_thinking_log(u"[AI Thinking] status=" + override_lbl)
+                        _mas_ai_thinking_box[0] = override_lbl
+                        store._mas_ai_thinking_detail = override_lbl
+                        stop_event.wait(0.20)
+                        continue
+                    base_url = mas_ai_backend_base_url()
+                    url = base_url.rstrip("/") + "/api/agent/status"
+                    headers = {"User-Agent": "MAS-MonikaAI/1.0"}
+                    api_auth = mas_ai_api_authorization(base_url)
+                    if api_auth:
+                        headers["Authorization"] = api_auth
+                    label = u""
+                    http_code = None
+                    if requests is not None:
+                        resp = None
+                        try:
+                            caller = sess if sess is not None else requests
+                            resp = caller.get(url, headers=headers, timeout=1.5, allow_redirects=False)
+                            polls += 1
+                            http_code = resp.status_code
+                            if http_code == 200:
+                                data = resp.json()
+                                if hasattr(data, "get") and data.get("label"):
+                                    raw_lbl = data.get("label")
+                                    label = raw_lbl if isinstance(raw_lbl, unicode) else str(raw_lbl).decode("utf-8", "ignore")
+                        finally:
+                            if resp is not None:
+                                try:
+                                    resp.close()
+                                except Exception:
+                                    pass
+                    elif urllib2 is not None:
+                        handler = None
+                        try:
+                            req = urllib2.Request(url, headers=headers)
+                            handler = mas_ai_urlopen_no_redirect(req, timeout=1.5)
+                            polls += 1
+                            http_code = handler.getcode()
+                            if http_code == 200:
+                                data = json.loads(handler.read().decode("utf-8", "ignore"))
+                                if hasattr(data, "get") and data.get("label"):
+                                    raw_lbl = data.get("label")
+                                    label = raw_lbl if isinstance(raw_lbl, unicode) else str(raw_lbl).decode("utf-8", "ignore")
+                        finally:
+                            if handler is not None:
+                                try:
+                                    handler.close()
+                                except Exception:
+                                    pass
+                    if polls == 1:
+                        _mas_ai_thinking_log(u"[AI Thinking] poll1 code=%s label=%s" % (http_code, label or u"<empty>"))
+                    if label and not stop_event.is_set():
+                        if _mas_ai_thinking_box[0] != label:
+                            _mas_ai_thinking_log(u"[AI Thinking] status=" + label)
+                        _mas_ai_thinking_box[0] = label
+                        store._mas_ai_thinking_detail = label
+                except Exception as e:
+                    err_s = repr(e)
+                    if err_s != last_err:
+                        last_err = err_s
+                        _mas_ai_thinking_log("[AI Thinking] poll error: %s" % err_s)
+                stop_event.wait(0.20)
+        finally:
+            if sess is not None:
+                try:
+                    sess.close()
+                except Exception:
+                    pass
+            _mas_ai_thinking_log("[AI Thinking] poll stopped (polls=%d)" % polls)
+
+    _mas_ai_thinking_dd_logged = [u""]
+    _mas_ai_thinking_tick_seen = [u""]
+    _mas_ai_active_worker = None
+
+    def _mas_ai_thinking_status_dd(st, at):
+        """DynamicDisplayable подзаголовка размышления: свежий Fixed+Text на каждом перерисовывании (как в voice_input)."""
+        cur = _mas_ai_thinking_box[0] or getattr(store, "_mas_ai_thinking_detail", u"") or u"подбирает слова..."
+        if not isinstance(cur, unicode):
+            try:
+                cur = str(cur).decode("utf-8", "ignore")
+            except Exception:
+                cur = u"подбирает слова..."
+        if _mas_ai_thinking_dd_logged[0] != cur:
+            _mas_ai_thinking_dd_logged[0] = cur
+            _mas_ai_thinking_log(u"[AI Thinking] ui_draw=" + cur)
+        box = Fixed(xsize=450, ysize=28)
+        box.add(
+            Text(
+                cur,
+                slow=False,
+                substitute=False,
+                xalign=0.5,
+                yalign=0.5,
+                size=14,
+                color=str("#d8b4c8"),
+                outlines=[(1, str("#33001a"), 0, 0)],
+            )
+        )
+        return box, 0.12
+
+    def _mas_ai_thinking_tick():
+        w = _mas_ai_active_worker
+        if w is not None and not w.is_alive():
+            return True
+        cur = _mas_ai_thinking_box[0] or getattr(store, "_mas_ai_thinking_detail", u"") or u"подбирает слова..."
+        if cur != _mas_ai_thinking_tick_seen[0]:
+            _mas_ai_thinking_tick_seen[0] = cur
+            store._mas_ai_thinking_detail = cur
+            renpy.restart_interaction()
+        return None
 
     def mas_ai_call_with_thinking(target_func, *args, **kwargs):
         """
@@ -180,36 +375,41 @@ init -2 python:
         плашку ожидания, даже если start/pause/say бросят исключение.
         Отмена интерфейса не отменяет уже отправленный серверный запрос.
         """
+        global _mas_ai_active_worker
         worker = MasAiWorkerThread(target_func, args=args, kwargs=kwargs)
         stop_poll = threading.Event()
         poller = threading.Thread(target=_mas_ai_poll_thinking_status, args=(stop_poll,))
         poller.daemon = True
-        shown = False
         try:
             _mas_ai_thinking_box[0] = u"подбирает слова..."
             store._mas_ai_thinking_detail = _mas_ai_thinking_box[0]
-            renpy.show_screen("mas_ai_thinking", detail=store._mas_ai_thinking_detail)
-            shown = True
+            _mas_ai_thinking_dd_logged[0] = u""
+            _mas_ai_thinking_tick_seen[0] = _mas_ai_thinking_box[0]
+            _mas_ai_active_worker = worker
             worker.start()
             poller.start()
-            last_detail = store._mas_ai_thinking_detail
             while worker.is_alive():
-                cur_detail = _mas_ai_thinking_box[0] or u"подбирает слова..."
-                if cur_detail != last_detail:
-                    last_detail = cur_detail
-                    store._mas_ai_thinking_detail = cur_detail
+                try:
+                    renpy.call_screen("mas_ai_thinking")
+                except Exception as e:
+                    _mas_ai_thinking_log("[AI Thinking] call_screen fallback: %r" % (e,))
                     try:
-                        renpy.show_screen("mas_ai_thinking", detail=cur_detail)
+                        renpy.show_screen("mas_ai_thinking")
                     except Exception:
                         pass
-                renpy.pause(0.15)
+                    renpy.pause(0.15, hard=True)
             return worker.result
         finally:
+            _mas_ai_active_worker = None
             stop_poll.set()
             _mas_ai_thinking_box[0] = u""
             store._mas_ai_thinking_detail = u""
-            if shown:
+            _mas_ai_thinking_dd_logged[0] = u""
+            _mas_ai_thinking_tick_seen[0] = u""
+            try:
                 renpy.hide_screen("mas_ai_thinking")
+            except Exception:
+                pass
 
     # Временная метка следующей спонтанной реплики Моники
     mas_ai_next_proactive_time = None
@@ -491,6 +691,12 @@ init -2 python:
 
         return chunks if chunks else [text]
 
+    def _mas_ai_escape_percent(text):
+        """Экранирует одиночный '%' в '%%' для Ren'Py 6.99 (what % tag_quoting_dict)."""
+        if not text:
+            return u""
+        return re.sub(ur"(?<!%)%(?!%)", u"%%", text)
+
     def mas_ai_speak_multiline(text, max_len=180):
         """
         Последовательно отображает части сообщения в окне диалога MAS через renpy.say.
@@ -499,13 +705,11 @@ init -2 python:
             return
         chunks = mas_ai_split_message_chunks(text, max_len=max_len)
         for c in chunks:
-            renpy.say(m, c)
+            renpy.say(m, _mas_ai_escape_percent(c))
 
     def mas_ai_escape_text(text):
         """
-        Экранирует пользовательский текст для renpy.say: и подстановки [x],
-        и текстовые теги {b}/{w}/{bogus}. Без этого '{bogus}' вызывает
-        Unknown text tag и роняет диалог.
+        Экранирует пользовательский текст для renpy.say: '%' -> '%%', '[', '{'.
         """
         if text is None:
             return u""
@@ -514,7 +718,7 @@ init -2 python:
                 text = text.decode('utf-8')
             except Exception:
                 text = text.decode('latin1', 'replace')
-        return text.replace(u"[", u"[[").replace(u"{", u"{{")
+        return _mas_ai_escape_percent(text).replace(u"[", u"[[").replace(u"{", u"{{")
 
     def mas_ai_display_player_reply(text):
         """
@@ -583,12 +787,12 @@ init -2 python:
             ai = store.maica.maica_instance
             prepared = ai.prepare_message_for_renpy(text, add_pause=False)
             if prepared:
-                return _mas_ai_restore_safe_tags(prepared)
+                return _mas_ai_escape_percent(_mas_ai_restore_safe_tags(prepared))
         except Exception:
             store.mas_submod_utils.submod_log.debug(
                 "prepare_message_for_renpy failed; using local escaping"
             )
-        return _mas_ai_restore_safe_tags(mas_ai_escape_text(text))
+        return _mas_ai_escape_percent(_mas_ai_restore_safe_tags(mas_ai_escape_text(text)))
 
     def mas_ai_flatten_dialogue_boxes(segments, fallback_text=None, fallback_exp="1eua"):
         """
@@ -680,8 +884,9 @@ init -2 python:
                     except Exception:
                         pass
 
+            spoken_clean = txt.replace(u"%%", u"%")
             store._mas_ai_last_spoken = {
-                "text": txt,
+                "text": spoken_clean,
                 "emotion": exp,
                 "audio_id": audio_id,
                 "local_play_path": None,
@@ -692,7 +897,7 @@ init -2 python:
                     _own_list = []
                     store._mas_ai_own_texts = _own_list
                 _strip_fn = globals().get("_mas_ai_strip_renpy_tags")
-                _clean_own = _strip_fn(txt) if _strip_fn is not None else unicode(txt)
+                _clean_own = _strip_fn(spoken_clean) if _strip_fn is not None else unicode(spoken_clean)
                 if _clean_own:
                     _own_list.append(_clean_own)
                     if len(_own_list) > 40:
@@ -702,19 +907,20 @@ init -2 python:
 
             if voice_fn is not None:
                 try:
-                    voice_fn(txt, emotion=exp, audio_id=audio_id)
+                    voice_fn(spoken_clean, emotion=exp, audio_id=audio_id)
                 except Exception:
                     pass
-            renpy.say(m, txt)
+            renpy.say(m, _mas_ai_escape_percent(txt))
 
     def mas_ai_speak_segments(segments, fallback_text=None, fallback_exp="1eua"):
         """
         Последовательно отображает части реплики со сменой эмоций и поз Моники на лету.
         """
         voice_fn = globals().get("mas_ai_try_play_voice")
-        if segments and isinstance(segments, list) and len(segments) > 0:
+        _py_list = getattr(store, "python_list", list)
+        if segments and isinstance(segments, (_py_list, list, tuple)) and len(segments) > 0:
             for seg in segments:
-                if not isinstance(seg, dict):
+                if not hasattr(seg, "get"):
                     continue
                 exp = seg.get("expression") or fallback_exp
                 txt = seg.get("text", "")
@@ -729,7 +935,7 @@ init -2 python:
                         mas_ai_prepare_for_renpy(txt), max_len=180
                     )
                     for c in chunks:
-                        renpy.say(m, c)
+                        renpy.say(m, _mas_ai_escape_percent(c))
             return
 
         if fallback_text:
@@ -927,8 +1133,11 @@ init -2 python:
         ctx["use_tools"] = bool(getattr(persistent, "_mas_ai_tools_enabled", True))
         ctx["structured_dialogue"] = True
         ctx["voice_enabled"] = bool(getattr(persistent, "_mas_ai_voice_enabled", False))
-        _prefetch = getattr(persistent, "_mas_ai_tts_prefetch_mode", "first_then_bg") or "first_then_bg"
-        ctx["tts_prefetch_mode"] = _prefetch
+        _prefetch = getattr(persistent, "_mas_ai_tts_prefetch_mode", "all_blocking") or "all_blocking"
+        _wait_full_voice_batch = bool(ctx["voice_enabled"] and _prefetch == "all_blocking")
+        ctx["tts_prefetch_mode"] = "bg_all" if _wait_full_voice_batch else _prefetch
+        _mas_ai_thinking_override[0] = u""
+        _mas_ai_thinking_log(u"[AI TTS] post_chat voice=%s pref=%s send=%s" % (ctx["voice_enabled"], _prefetch, ctx["tts_prefetch_mode"]))
         _w_snap_fn = getattr(store, "mas_ai_collect_wardrobe_snapshot", None)
         if _w_snap_fn is not None:
             try:
@@ -978,10 +1187,13 @@ init -2 python:
                     data = resp.json()
                     text = data.get("response", u"")
                     if text:
+                        segs = data.get("segments", [])
+                        if _wait_full_voice_batch:
+                            _mas_ai_wait_voice_batch(base_url, headers, segs, max_wait=240.0)
                         return {
                             "response": text,
                             "expression": data.get("expression", "1eua"),
-                            "segments": data.get("segments", []),
+                            "segments": segs,
                             "actions": data.get("actions", []),
                             "await_input": bool(data.get("await_input", False))
                         }
@@ -1008,10 +1220,13 @@ init -2 python:
                     data = json.loads(raw_data)
                     text = data.get("response", u"")
                     if text:
+                        segs = data.get("segments", [])
+                        if _wait_full_voice_batch:
+                            _mas_ai_wait_voice_batch(base_url, headers, segs, max_wait=240.0)
                         return {
                             "response": text,
                             "expression": data.get("expression", "1eua"),
-                            "segments": data.get("segments", []),
+                            "segments": segs,
                             "actions": data.get("actions", []),
                             "await_input": bool(data.get("await_input", False))
                         }
@@ -1147,8 +1362,11 @@ init -2 python:
         ctx["use_tools"] = bool(getattr(persistent, "_mas_ai_tools_enabled", True))
         ctx["structured_dialogue"] = True
         ctx["voice_enabled"] = bool(getattr(persistent, "_mas_ai_voice_enabled", False))
-        _prefetch = getattr(persistent, "_mas_ai_tts_prefetch_mode", "first_then_bg") or "first_then_bg"
-        ctx["tts_prefetch_mode"] = _prefetch
+        _prefetch = getattr(persistent, "_mas_ai_tts_prefetch_mode", "all_blocking") or "all_blocking"
+        _wait_full_voice_batch = bool(ctx["voice_enabled"] and _prefetch == "all_blocking")
+        ctx["tts_prefetch_mode"] = "bg_all" if _wait_full_voice_batch else _prefetch
+        _mas_ai_thinking_override[0] = u""
+        _mas_ai_thinking_log(u"[AI TTS] post_chat voice=%s pref=%s send=%s" % (ctx["voice_enabled"], _prefetch, ctx["tts_prefetch_mode"]))
         _w_snap_fn = getattr(store, "mas_ai_collect_wardrobe_snapshot", None)
         if _w_snap_fn is not None:
             try:
@@ -1182,7 +1400,7 @@ init -2 python:
         if ctx:
             payload_dict["context"] = ctx
 
-        _req_timeout = 105.0 if (_prefetch == "all_blocking" and ctx["voice_enabled"]) else 65.0
+        _req_timeout = 120.0
         try:
             raw_payload = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
         except Exception:
@@ -1199,15 +1417,18 @@ init -2 python:
         if requests is not None:
             resp = None
             try:
-                resp = requests.post(url, data=raw_payload, headers=headers, timeout=75.0, allow_redirects=False)
+                resp = requests.post(url, data=raw_payload, headers=headers, timeout=_req_timeout, allow_redirects=False)
                 if resp.status_code == 200:
                     data = resp.json()
                     text = data.get("response", u"")
                     if text:
+                        segs = data.get("segments", [])
+                        if _wait_full_voice_batch:
+                            _mas_ai_wait_voice_batch(base_url, headers, segs, max_wait=240.0)
                         return {
                             "response": text,
                             "expression": data.get("expression", "1eua"),
-                            "segments": data.get("segments", []),
+                            "segments": segs,
                             "actions": data.get("actions", []),
                             "await_input": bool(data.get("await_input", False))
                         }
@@ -1228,16 +1449,19 @@ init -2 python:
             handler = None
             try:
                 req = urllib2.Request(url, data=raw_payload, headers=headers)
-                handler = mas_ai_urlopen_no_redirect(req, timeout=75.0)
+                handler = mas_ai_urlopen_no_redirect(req, timeout=_req_timeout)
                 if handler.getcode() == 200:
                     raw_data = handler.read()
                     data = json.loads(raw_data)
                     text = data.get("response", u"")
                     if text:
+                        segs = data.get("segments", [])
+                        if _wait_full_voice_batch:
+                            _mas_ai_wait_voice_batch(base_url, headers, segs, max_wait=240.0)
                         return {
                             "response": text,
                             "expression": data.get("expression", "1eua"),
-                            "segments": data.get("segments", []),
+                            "segments": segs,
                             "actions": data.get("actions", []),
                             "await_input": bool(data.get("await_input", False))
                         }
@@ -1340,14 +1564,14 @@ init -2 python:
 
         # 1. Пробуем забрать предгенерированный батч-клип по audio_id
         if audio_id:
-            clip_url = base_url.rstrip("/") + "/api/voice/clip/" + str(audio_id)
+            clip_url = base_url.rstrip("/") + "/api/voice/clip/" + str(audio_id) + "?timeout=180"
             if requests is not None:
                 c_resp = None
                 try:
                     c_resp = requests.get(
                         clip_url,
                         headers=headers,
-                        timeout=45.0,
+                        timeout=185.0,
                         allow_redirects=False,
                     )
                     if c_resp.status_code == 200 and c_resp.content:
@@ -1364,7 +1588,7 @@ init -2 python:
                 c_handler = None
                 try:
                     c_req = urllib2.Request(clip_url, headers=headers)
-                    c_handler = mas_ai_urlopen_no_redirect(c_req, timeout=45.0)
+                    c_handler = mas_ai_urlopen_no_redirect(c_req, timeout=185.0)
                     if c_handler.getcode() == 200:
                         audio_bytes = c_handler.read()
                 except Exception:
@@ -1638,6 +1862,116 @@ init -2 python:
                         pass
         return False
 
+    def _mas_ai_notify_vision_privacy_worker(privacy_enabled):
+        """
+        Фоновая синхронизация приватного режима зрения с POST <backend>/api/perception/vision/toggle.
+        """
+        base_url = mas_ai_backend_base_url()
+        url = base_url.rstrip("/") + "/api/perception/vision/toggle"
+        try:
+            raw_payload = json.dumps({"privacy_mode": bool(privacy_enabled)}).encode("utf-8")
+        except Exception:
+            return False
+
+        headers = {
+            "Content-Type": "application/json; charset=utf-8",
+            "User-Agent": "MAS-MonikaAI/1.0",
+        }
+        api_auth = mas_ai_api_authorization(base_url)
+        if api_auth:
+            headers["Authorization"] = api_auth
+        else:
+            tel_auth = globals().get("mas_ai_telemetry_authorization")
+            if callable(tel_auth):
+                t_val = tel_auth()
+                if t_val:
+                    headers["Authorization"] = t_val
+
+        if requests is not None:
+            resp = None
+            try:
+                resp = requests.post(
+                    url,
+                    data=raw_payload,
+                    headers=headers,
+                    timeout=5.0,
+                    allow_redirects=False,
+                )
+                return resp.status_code == 200
+            except Exception as e:
+                try:
+                    store.mas_submod_utils.submod_log.debug(
+                        "_mas_ai_notify_vision_privacy_worker (requests) failed: {}".format(e)
+                    )
+                except Exception:
+                    pass
+                return False
+            finally:
+                if resp is not None:
+                    try:
+                        resp.close()
+                    except Exception:
+                        pass
+
+        if urllib2 is not None:
+            handler = None
+            try:
+                req = urllib2.Request(url, data=raw_payload, headers=headers)
+                handler = mas_ai_urlopen_no_redirect(req, timeout=5.0)
+                return handler.getcode() == 200
+            except Exception as e:
+                try:
+                    store.mas_submod_utils.submod_log.debug(
+                        "_mas_ai_notify_vision_privacy_worker (urllib2) failed: {}".format(e)
+                    )
+                except Exception:
+                    pass
+                return False
+            finally:
+                if handler is not None:
+                    try:
+                        handler.close()
+                    except Exception:
+                        pass
+        return False
+
+    def mas_ai_toggle_vision_privacy():
+        """
+        Переключает приватный режим зрения (persistent._mas_ai_vision_privacy)
+        и синхронизирует его с бэкендом.
+        """
+        new_privacy = not bool(getattr(persistent, "_mas_ai_vision_privacy", False))
+        persistent._mas_ai_vision_privacy = new_privacy
+        _log_fn = globals().get("mas_ai_log_action")
+        if _log_fn:
+            _log_fn("client.vision.privacy_toggle", details={"privacy_mode": new_privacy})
+        try:
+            worker = MasAiWorkerThread(
+                _mas_ai_notify_vision_privacy_worker,
+                args=(new_privacy,),
+            )
+            worker.start()
+        except Exception:
+            pass
+        try:
+            renpy.restart_interaction()
+        except Exception:
+            pass
+        return new_privacy
+
+    def mas_ai_cycle_vision_monitor():
+        """
+        Переключает область захвата экрана MAS: primary <-> all.
+        """
+        cur = str(getattr(persistent, "_mas_ai_vision_monitor_mode", "primary") or "primary")
+        nxt = "all" if cur == "primary" else "primary"
+        persistent._mas_ai_vision_monitor_mode = nxt
+        try:
+            renpy.restart_interaction()
+        except Exception:
+            pass
+        return nxt
+
     def mas_ai_toggle_silent_mode():
         """
         Переключает озвучку Моники (persistent._mas_ai_voice_enabled) и
@@ -1762,9 +2096,13 @@ screen mas_ai_interval_select():
 # -----------------------------------------------------------------------------
 screen mas_ai_thinking(detail=u""):
     zorder 90
+    timer 0.12 repeat True action Function(store._mas_ai_thinking_tick, _update_screens=False)
+    key "dismiss" action NullAction()
+    key "game_menu" action NullAction()
     frame:
         xalign 0.5
         yalign 0.72
+        xminimum 500
         background Solid("#1a101add")
         xpadding 25
         ypadding 12
@@ -1777,12 +2115,8 @@ screen mas_ai_thinking(detail=u""):
             size 20
             color "#ffb6c1"
             outlines [(1, "#660033", 0, 0)]
-        if detail:
-            text detail:
-                xalign 0.5
-                size 14
-                color "#d8b4c8"
-                outlines [(1, "#33001a", 0, 0)]
+        add DynamicDisplayable(store._mas_ai_thinking_status_dd):
+            xalign 0.5
 
 
 # -----------------------------------------------------------------------------
@@ -1996,6 +2330,14 @@ init 10 python:
         # 1. Отслеживаем активность игрока курсором мыши
         mas_ai_update_activity()
 
+        # 1.2. Синхронизация Wake-Word и входящая голосовая очередь mas-inbox
+        if hasattr(store, "mas_ai_sync_wake_word_async"):
+            mas_ai_sync_wake_word_async()
+        if hasattr(store, "mas_ai_has_inbox_item") and mas_ai_has_inbox_item():
+            if not (renpy.get_screen("mas_input_screen") or renpy.get_screen("maica_input_screen") or renpy.get_screen("input")):
+                if not mas_inEVL("monika_ai_voice_inbox_event"):
+                    return MASEventList.push("monika_ai_voice_inbox_event")
+
         # Лёгкий периодический heartbeat снимка: без диалога и без записи истории.
         if getattr(persistent, "_mas_ai_telemetry_heartbeat_enabled", True) and not mas_ai_is_player_afk():
             heartbeat_interval = getattr(persistent, "_mas_ai_telemetry_heartbeat_interval", 60)
@@ -2025,12 +2367,25 @@ init 10 python:
             return
 
         # 5. В очереди не должно быть уже запланированной реплики
-        if mas_inEVL("monika_ai_proactive_event"):
+        if mas_inEVL("monika_ai_proactive_event") or mas_inEVL("monika_ai_auto_wardrobe_event"):
             return
 
         # 6. Проверяем, не открыт ли сейчас экран ввода
         if renpy.get_screen("mas_input_screen") or renpy.get_screen("maica_input_screen") or renpy.get_screen("input"):
             return
+
+        # 6.5. Автоматическое переодевание при смене времени суток во время игры
+        if getattr(persistent, "_mas_ai_autonomous_wardrobe", True):
+            _dw_fn = getattr(store, "mas_ai_check_daily_wardrobe_trigger", None)
+            if _dw_fn is not None:
+                _last_aw_try = getattr(store, "_mas_ai_last_auto_wardrobe_try", 0.0)
+                if (time.time() - _last_aw_try) >= 60.0:
+                    try:
+                        if _dw_fn() == "daily_or_time_shift":
+                            store._mas_ai_last_auto_wardrobe_try = time.time()
+                            return MASEventList.queue("monika_ai_auto_wardrobe_event")
+                    except Exception:
+                        pass
 
         # 7. Проверяем время таймера
         if mas_ai_next_proactive_time is None:
@@ -2053,6 +2408,19 @@ init 5 python:
         Event(
             persistent.event_database,
             eventlabel="monika_ai_proactive_event",
+            pool=False,
+            random=False,
+            unlocked=False,
+            rules={"no_unlock": None},
+        ),
+        restartBlacklist=True,
+    )
+
+    # Фоновое событие доставки голосовой реплики из трея (mas-inbox)
+    addEvent(
+        Event(
+            persistent.event_database,
+            eventlabel="monika_ai_voice_inbox_event",
             pool=False,
             random=False,
             unlocked=False,
@@ -2216,11 +2584,11 @@ label monika_ai_proactive_event.fetch_and_speak:
         return
 
     # Если мысль содержала прямой вопрос игроку — открываем ввод с опцией промолчать
-    $ player_reply = mas_input(
+    $ player_reply = mas_ai_input(
         _(u"Ответить Монике:"),
         default="",
         length=375,
-        screen="input",
+        screen="mas_ai_voice_input",
         screen_kwargs={"use_return_button": True, "return_button_prompt": _(u"Промолчать"), "return_button_value": "nevermind"}
     ).strip(' \t\n\r')
 
@@ -2241,16 +2609,17 @@ label monika_ai_spaceroom_chat:
     $ renpy.dynamic("player_reply", "_mas_ai_draft_default")
     $ _mas_ai_draft_default = getattr(persistent, "_mas_ai_failed_draft", u"") or u""
     $ player_reply = ""
-    $ player_reply = mas_input(
+    $ player_reply = mas_ai_input(
         _(u"О чём ты хочешь поговорить с Моникой? (Нажми Enter без текста, чтобы она начала сама)"),
         default=_mas_ai_draft_default,
         length=375,
-        screen="input",
+        screen="mas_ai_voice_input",
         screen_kwargs={"use_return_button": True, "return_button_prompt": _(u"Отмена"), "return_button_value": "nevermind"}
     ).strip(' \t\n\r')
 
     # Если игрок нажал явную кнопку отмены
     if player_reply and player_reply.lower() in ("nevermind", u"отмена", "cancel"):
+        $ mas_ai_clear_failed_draft()
         $ renpy.show("monika 1eka")
         $ mas_ai_reset_proactive_timer()
         return
@@ -2284,6 +2653,8 @@ label monika_ai_spaceroom_dialogue.step:
     $ resp_actions = []
     $ resp_await_input = False
 
+    if hasattr(store, "mas_ai_stop_tts"):
+        $ mas_ai_stop_tts()
     $ renpy.show("monika 1eka")
     python:
         chat_res = mas_ai_post_chat(player_reply)
@@ -2347,11 +2718,11 @@ label monika_ai_spaceroom_dialogue.step:
     # Сразу открываем аккуратное диалоговое окно ввода внизу (не перекрывая лицо Моники
     # громоздким меню в центре экрана). Пустой Enter или «Завершить» выходят в Spaceroom.
     $ _mas_ai_prompt_text = _(u"Ответить:") if resp_await_input else _(u"Ответить Монике (пустой Enter — завершить):")
-    $ player_reply = mas_input(
+    $ player_reply = mas_ai_input(
         _mas_ai_prompt_text,
         default="",
         length=375,
-        screen="input",
+        screen="mas_ai_voice_input",
         screen_kwargs={"use_return_button": True, "return_button_prompt": _(u"Завершить"), "return_button_value": "nevermind"}
     ).strip(' \t\n\r')
 
@@ -2460,11 +2831,11 @@ menu:
         jump monika_ai_our_memories.after_memory
 
     "Поговорить в свободной форме о прошлом":
-        $ player_reply = mas_input(
+        $ player_reply = mas_ai_input(
             _(u"О чём из нашего прошлого ты хочешь поговорить?"),
             default="",
             length=375,
-            screen="input",
+            screen="mas_ai_voice_input",
             screen_kwargs={"use_return_button": True, "return_button_prompt": _(u"Отмена"), "return_button_value": "nevermind"}
         ).strip(' \t\n\r')
 
@@ -2509,6 +2880,26 @@ init 15 python:
         if not mas_inEVL("monika_ai_spaceroom_chat"):
             MASEventList.push("monika_ai_spaceroom_chat")
 
+    def mas_ai_prepare_voice_inbox():
+        if not getattr(store.hkb_button, "talk_enabled", False):
+            return
+        if not mas_inEVL("monika_ai_voice_inbox_event"):
+            MASEventList.push("monika_ai_voice_inbox_event", skipeval=True)
+
+    def mas_ai_voice_inbox_ready():
+        if not getattr(store.hkb_button, "talk_enabled", False):
+            return False
+        if not (hasattr(store, "mas_ai_has_inbox_item") and mas_ai_has_inbox_item()):
+            return False
+        if renpy.get_screen("mas_input_screen") or renpy.get_screen("maica_input_screen") or renpy.get_screen("input"):
+            return False
+        return not mas_inEVL("monika_ai_voice_inbox_event")
+
+    def mas_ai_tick_voice_inbox():
+        if mas_ai_voice_inbox_ready():
+            mas_ai_prepare_voice_inbox()
+            renpy.jump("ch30_loop")
+
     if "mas_ai_idle_chat_button" not in config.overlay_screens:
         config.overlay_screens.append("mas_ai_idle_chat_button")
 
@@ -2549,6 +2940,9 @@ screen mas_ai_idle_chat_button():
     style_prefix "hkb"
 
     if renpy.get_screen("hkb_overlay"):
+        if store.hkb_button.talk_enabled:
+            timer 0.6 repeat True action Function(mas_ai_tick_voice_inbox)
+
         vbox:
             xpos 0.05
             yanchor 1.0

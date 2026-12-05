@@ -99,6 +99,21 @@ class WakeWordMatcher:
         cur = time.monotonic() if now is None else float(now)
         return (cur - self.last_assistant_reply_ts) <= self.follow_up_seconds
 
+    def is_bare_wake_word(self, text: str) -> bool:
+        """Return True if utterance contains only the wake word (with optional greeting/punctuation)."""
+        clean = (text or "").strip()
+        if not clean:
+            return False
+        aliases = [self.wake_word.lower()]
+        if aliases[0] not in ("моника", "monika"):
+            aliases.append("моника")
+        lowered = clean.lower()
+        for alias in aliases:
+            pattern = re.compile(rf"^\s*(?:эй|слушай|хей|привет)?[\s,.:!-]*{re.escape(alias)}[\s,.:!?-]*$", re.IGNORECASE)
+            if pattern.match(lowered):
+                return True
+        return False
+
     def match_and_strip(self, text: str, *, require_wake_word: bool = True, now: Optional[float] = None) -> Optional[str]:
         """Return cleaned utterance if admitted by wake-word or follow-up window, else None."""
         clean = (text or "").strip()
@@ -193,12 +208,13 @@ class VoiceListenerConfig:
     sample_rate: int = 16000
     frame_ms: int = 32
     pre_roll_ms: int = 500
-    min_silence_ms: int = 550
-    min_utterance_ms: int = 320
-    admission_frames: int = 2
-    vad_rms_threshold: float = 0.008
-    barge_in_rms_threshold: float = 0.035
+    min_silence_ms: int = 850
+    min_utterance_ms: int = 650
+    admission_frames: int = 5
+    vad_rms_threshold: float = 0.018
+    barge_in_rms_threshold: float = 0.040
     follow_up_seconds: float = 30.0
+    wake_arm_seconds: float = 10.0
     wake_word: str = "моника"
     ptt_vk_code: int = 0x78  # VK_F9 default
     draft_to_mas_input: bool = False
@@ -258,6 +274,7 @@ class VoiceListener:
         self._audio_thread: Optional[threading.Thread] = None
         self._async_dispatch: bool = False
         self._turn_lock = threading.Lock()
+        self._wake_armed_until: float = 0.0
 
     def _emit_status(self, text: str) -> None:
         if self._on_status_fn is not None and text:
@@ -276,6 +293,7 @@ class VoiceListener:
         self.mode = mode
         self._recording = False
         self._speech_frames.clear()
+        self._wake_armed_until = 0.0
         self.admission.reset()
 
     def _speech_score(self, frame: bytes) -> float:
@@ -342,7 +360,8 @@ class VoiceListener:
             return {"status": "rejected_speaker"}
 
         turn_speech_id = self.active_speech_id
-        self._emit_status("⏳ Распознаю речь...")
+        if not require_wake_word or time.monotonic() <= self._wake_armed_until:
+            self._emit_status("⏳ Распознаю речь...")
         b64 = base64.b64encode(wav_bytes).decode("ascii")
         tr_resp = self._http.post(
             "/api/voice/transcribe",
@@ -358,10 +377,21 @@ class VoiceListener:
         if not raw_text:
             return {"status": "empty_transcript"}
 
-        cleaned = self.wake_matcher.match_and_strip(raw_text, require_wake_word=require_wake_word)
-        if cleaned is None:
-            print(f"[VoiceListener] Ignored ambient speech without wake-word '{self.wake_matcher.wake_word}': {raw_text!r}", flush=True)
-            return {"status": "ignored_no_wake_word", "text": raw_text}
+        armed_now = require_wake_word and (time.monotonic() <= self._wake_armed_until)
+        if require_wake_word and self.wake_matcher.is_bare_wake_word(raw_text):
+            self._wake_armed_until = time.monotonic() + max(2.0, float(self.cfg.wake_arm_seconds))
+            print(f"[VoiceListener] Wake-word '{self.wake_matcher.wake_word}' активирован на {self.cfg.wake_arm_seconds:.0f}s", flush=True)
+            self._emit_status(f"🎙️ {self.wake_matcher.wake_word.capitalize()} слушает... говорите")
+            return {"status": "wake_armed", "wake_word": self.wake_matcher.wake_word}
+
+        if armed_now:
+            self._wake_armed_until = 0.0
+            cleaned = self.wake_matcher.match_and_strip(raw_text, require_wake_word=False) or raw_text
+        else:
+            cleaned = self.wake_matcher.match_and_strip(raw_text, require_wake_word=require_wake_word)
+            if cleaned is None:
+                print(f"[VoiceListener] Ignored ambient speech without wake-word '{self.wake_matcher.wake_word}': {raw_text!r}", flush=True)
+                return {"status": "ignored_no_wake_word", "text": raw_text}
 
         if turn_speech_id != self.active_speech_id:
             return {"status": "cancelled_barge_in"}
@@ -371,7 +401,6 @@ class VoiceListener:
         mas_fg = bool(self._is_mas_foreground_fn())
         if mas_fg and self.cfg.draft_to_mas_input:
             self.turns_completed += 1
-            self.wake_matcher.mark_assistant_replied()
             inbox_resp = self._http.post(
                 "/api/voice/mas-inbox",
                 headers=self._headers(),
@@ -656,8 +685,8 @@ class VoiceListener:
                     if self.mode == "ptt" and not was_rec and self._recording:
                         print("[VoiceListener] PTT (F9): запись...", flush=True)
                         self._emit_status("🎙️ Слушаю (F9)...")
-                    elif self.mode == "hands_free" and not was_rec and self._recording:
-                        self._emit_status("🎙️ Слышу речь...")
+                    elif self.mode == "hands_free" and not was_rec and self._recording and time.monotonic() <= self._wake_armed_until:
+                        self._emit_status("🎙️ Запись команды...")
                     if res and res.get("transcript"):
                         print(f"[VoiceListener] -> {res['transcript']!r} ({res.get('status')})", flush=True)
         except Exception as exc:

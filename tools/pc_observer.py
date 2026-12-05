@@ -592,6 +592,7 @@ def _run_with_tray(agent: PCObserverAgent) -> None:  # pragma: no cover - GUI tr
             base_url=agent.cfg.base_url,
             api_token=agent.cfg.api_token,
             mode=os.getenv("MONIKA_VOICE_LISTENER_MODE", "off") if os.getenv("MONIKA_VOICE_LISTENER_MODE") in ("off", "ptt", "hands_free") else "off",  # type: ignore[arg-type]
+            follow_up_seconds=0.0,
             draft_to_mas_input=True,
         )
         voice_listener = VoiceListener(

@@ -159,3 +159,51 @@ def test_voice_listener_draft_to_mas_input_skips_chat_and_pushes_draft():
     assert inbox_posts[0]["draft_only"] is True
     assert inbox_posts[0]["reply"] == ""
     assert inbox_posts[0]["user_text"] == "поправь текст перед отправкой"
+
+
+def test_voice_listener_bare_wake_word_arms_one_shot_command_and_disarms():
+    inbox_posts = []
+    transcripts = iter([
+        "Моника.",
+        "проверь свет в комнате",
+        "фоновая фраза без имени",
+    ])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/voice/transcribe":
+            return httpx.Response(200, json={"text": next(transcripts, ""), "language": "ru"})
+        if path == "/api/voice/mas-inbox":
+            inbox_posts.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(404)
+
+    loud = _pcm_frame(8000)
+    quiet = _pcm_frame(10)
+    frames = (
+        [loud] * 10 + [quiet] * 20
+        + [loud] * 10 + [quiet] * 20
+        + [loud] * 10 + [quiet] * 20
+    )
+    src = FakeMicrophoneSource(frames)
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://mock")
+    listener = VoiceListener(
+        VoiceListenerConfig(
+            mode="hands_free",
+            min_silence_ms=350,
+            min_utterance_ms=150,
+            admission_frames=2,
+            follow_up_seconds=0.0,
+            wake_arm_seconds=10.0,
+            draft_to_mas_input=True,
+        ),
+        http_client=client,
+        is_mas_foreground_fn=lambda: True,
+    )
+    events = listener.run_source(src)
+    statuses = [e.get("status") for e in events]
+    assert "wake_armed" in statuses
+    assert "drafted_mas" in statuses
+    assert "ignored_no_wake_word" in statuses
+    assert len(inbox_posts) == 1
+    assert inbox_posts[0]["user_text"] == "проверь свет в комнате"
